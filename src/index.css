@@ -22,10 +22,13 @@
   body,
   #root {
     height: 100%;
+    height: 100dvh;
     width: 100%;
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
     background-color: #ffffff;
     color: #0a0a0a;
     font-family: var(--font-sans);
@@ -44,6 +47,7 @@
   textarea,
   select {
     font-family: inherit;
+    touch-action: manipulation;
   }
 
   button:focus-visible,
@@ -174,4 +178,8 @@ body.is-resizing-split {
 }
 body.is-resizing-split iframe {
   pointer-events: none !important;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

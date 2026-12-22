@@ -50,7 +50,7 @@ export function ExtensionExporter({ games, isDark }: Props) {
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-black overflow-hidden">
-      <div className="px-5 py-4 border-b border-[#E2E2E2] dark:border-[#262626] flex items-center justify-between gap-4 shrink-0">
+      <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#E2E2E2] dark:border-[#262626] flex flex-wrap items-center justify-between gap-3 sm:gap-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           {icon48 && (
             <img
@@ -60,7 +60,7 @@ export function ExtensionExporter({ games, isDark }: Props) {
             />
           )}
           <div className="min-w-0">
-            <h1 className="font-display text-xl font-bold tracking-tight text-[#0A0A0A] dark:text-white">
+            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#0A0A0A] dark:text-white">
               Real Browser Extension
             </h1>
             <p className="text-xs text-[#525252] dark:text-[#A3A3A3] mt-0.5 truncate">
@@ -73,14 +73,14 @@ export function ExtensionExporter({ games, isDark }: Props) {
           type="button"
           onClick={handleDownload}
           disabled={busy}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[40px] sm:min-h-0 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {downloaded ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
           {downloaded ? "Downloaded ZIP" : busy ? "Packing…" : "Download ZIP"}
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto swiss-scroll p-5 space-y-6">
+      <div className="flex-1 overflow-y-auto swiss-scroll p-4 sm:p-5 space-y-5 sm:space-y-6">
         {/* 3-Step Install Guide */}
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-5 border-b border-[#E2E2E2] dark:border-[#262626]">
           <div>
@@ -142,7 +142,7 @@ export function ExtensionExporter({ games, isDark }: Props) {
                   key={file.name}
                   type="button"
                   onClick={() => setSelectedName(file.name)}
-                  className={`w-full px-3 py-2 text-left transition-colors cursor-pointer ${
+                  className={`w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-left transition-colors cursor-pointer ${
                     active
                       ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                       : "bg-white dark:bg-black text-[#0A0A0A] dark:text-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414]"

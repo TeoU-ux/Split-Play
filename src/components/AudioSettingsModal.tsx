@@ -96,29 +96,36 @@ export function AudioSettingsModal({
   };
 
   return (
-    <div
-      ref={panelRef}
-      role="dialog"
-      aria-label="Audio settings"
-      className="fixed sm:absolute right-3 sm:right-5 top-[60px] z-50 w-[calc(100vw-24px)] sm:w-[340px] max-h-[calc(100vh-76px)] overflow-y-auto swiss-scroll border border-[#0A0A0A] dark:border-white bg-white dark:bg-[#0A0A0A] text-[#0A0A0A] dark:text-white p-4 shadow-none"
-    >
-      <div className="flex items-center justify-between pb-3 border-b border-[#E2E2E2] dark:border-[#262626]">
-        <div>
-          <h2 className="font-display text-sm font-bold tracking-tight">Audio, Music & Synth</h2>
-          <p className="text-[11px] font-mono-num text-[#737373] dark:text-[#A3A3A3]">
-            {muted || volume === 0 ? "MUTED" : `${pct}% SFX`} ·{" "}
-            {musicEnabled && !muted ? `${musicMood.toUpperCase()} ON` : "MUSIC OFF"}
-          </p>
+    <>
+      <div
+        onClick={onClose}
+        className="sm:hidden fixed inset-0 z-40 bg-black/50"
+        aria-hidden="true"
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-label="Audio settings"
+        className="fixed inset-x-0 bottom-0 sm:inset-auto sm:absolute sm:right-5 sm:top-[60px] z-50 w-full sm:w-[340px] max-h-[82dvh] sm:max-h-[calc(100vh-76px)] overflow-y-auto swiss-scroll border-t-2 sm:border border-[#0A0A0A] dark:border-white bg-white dark:bg-[#0A0A0A] text-[#0A0A0A] dark:text-white p-4 pb-6 sm:pb-4 pb-safe shadow-none"
+      >
+        <div className="sm:hidden w-10 h-1 bg-[#D4D4D4] dark:bg-[#333333] mx-auto mb-3" />
+        <div className="flex items-center justify-between pb-3 border-b border-[#E2E2E2] dark:border-[#262626]">
+          <div>
+            <h2 className="font-display text-sm font-bold tracking-tight">Audio, Music & Synth</h2>
+            <p className="text-[11px] font-mono-num text-[#737373] dark:text-[#A3A3A3]">
+              {muted || volume === 0 ? "MUTED" : `${pct}% SFX`} ·{" "}
+              {musicEnabled && !muted ? `${musicMood.toUpperCase()} ON` : "MUSIC OFF"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close audio settings"
+            className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close audio settings"
-          className="p-1 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
 
       {/* Chill Background Music */}
       <div className="py-3.5 border-b border-[#E2E2E2] dark:border-[#262626] space-y-2.5">
@@ -299,7 +306,7 @@ export function AudioSettingsModal({
               key={sound}
               type="button"
               onClick={() => handleAudition(sound)}
-              className="py-1.5 border border-[#D4D4D4] dark:border-[#333333] text-[11px] font-medium capitalize text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414] transition-colors cursor-pointer"
+              className="min-h-[40px] sm:min-h-0 py-1.5 border border-[#D4D4D4] dark:border-[#333333] text-[11px] font-medium capitalize text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414] transition-colors cursor-pointer"
             >
               {sound}
             </button>
@@ -307,5 +314,6 @@ export function AudioSettingsModal({
         </div>
       </div>
     </div>
+    </>
   );
 }

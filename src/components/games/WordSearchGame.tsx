@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lightbulb } from "lucide-react";
 import { sfx } from "../../lib/audio";
-import type { ClueItem, GameState, WebPageContext } from "../../types";
+import type { ClueItem, GameConfig, GameState, WebPageContext } from "../../types";
 
 interface Props {
   gameState: GameState;
+  config?: GameConfig;
   page: WebPageContext;
   clues: ClueItem[];
   onHudUpdate: (hud: {
@@ -23,7 +24,7 @@ interface PlacedWord {
   cells: Array<{ r: number; c: number }>;
 }
 
-const GRID_SIZE = 10;
+const DEFAULT_GRID_SIZE = 10;
 const DIRS: Array<[number, number]> = [
   [0, 1],
   [1, 0],
@@ -40,6 +41,8 @@ const BALANCED_SCHEDULE: Array<[number, number]> = [
   [1, 1],
   [0, -1],
   [-1, 0],
+  [0, 1],
+  [1, 0],
 ];
 
 function shuffleArray<T>(items: T[]): T[] {
@@ -51,7 +54,12 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
-function buildGrid(rawWords: string[]): { grid: string[][]; placed: PlacedWord[] } {
+function buildGrid(
+  rawWords: string[],
+  gridSize: number,
+  wordLimit: number
+): { grid: string[][]; placed: PlacedWord[] } {
+  const maxWordLen = Math.max(4, gridSize - 1);
   const cleanCandidates = Array.from(
     new Map(
       rawWords
@@ -59,19 +67,22 @@ function buildGrid(rawWords: string[]): { grid: string[][]; placed: PlacedWord[]
           display: w,
           word: w.toUpperCase().replace(/[^A-Z]/g, ""),
         }))
-        .filter((x) => x.word.length >= 4 && x.word.length <= 9)
+        .filter((x) => x.word.length >= 4 && x.word.length <= maxWordLen)
         .map((x) => [x.word, x])
     ).values()
-  ).slice(0, 6);
+  ).slice(0, wordLimit);
 
-  const grid: string[][] = Array.from({ length: GRID_SIZE }, () =>
-    Array.from({ length: GRID_SIZE }, () => "")
+  const grid: string[][] = Array.from({ length: gridSize }, () =>
+    Array.from({ length: gridSize }, () => "")
   );
   const placed: PlacedWord[] = [];
 
   // Assign a balanced set of directions (always guaranteeing horizontal + vertical)
   // while placing longer words first for reliable grid packing.
-  const preferredDirs = shuffleArray(BALANCED_SCHEDULE.slice(0, cleanCandidates.length));
+  const scheduled = cleanCandidates.map(
+    (_, idx) => BALANCED_SCHEDULE[idx % BALANCED_SCHEDULE.length]
+  );
+  const preferredDirs = shuffleArray(scheduled);
   const orderedCandidates = [...cleanCandidates]
     .map((item, idx) => ({ item, idx, preferredDir: preferredDirs[idx] }))
     .sort((a, b) => b.item.word.length - a.item.word.length);
@@ -86,11 +97,11 @@ function buildGrid(rawWords: string[]): { grid: string[][]; placed: PlacedWord[]
     for (const [dr, dc] of dirOrder) {
       if (ok) break;
       const validStarts: Array<{ r0: number; c0: number }> = [];
-      for (let r0 = 0; r0 < GRID_SIZE; r0++) {
-        for (let c0 = 0; c0 < GRID_SIZE; c0++) {
+      for (let r0 = 0; r0 < gridSize; r0++) {
+        for (let c0 = 0; c0 < gridSize; c0++) {
           const endR = r0 + dr * (item.word.length - 1);
           const endC = c0 + dc * (item.word.length - 1);
-          if (endR >= 0 && endR < GRID_SIZE && endC >= 0 && endC < GRID_SIZE) {
+          if (endR >= 0 && endR < gridSize && endC >= 0 && endC < gridSize) {
             validStarts.push({ r0, c0 });
           }
         }
@@ -125,8 +136,8 @@ function buildGrid(rawWords: string[]): { grid: string[][]; placed: PlacedWord[]
   placed.sort((a, b) => (orderMap.get(a.word) ?? 0) - (orderMap.get(b.word) ?? 0));
 
   const alphabet = "ABCDEFGHILMNOPRSTUVY";
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
       if (!grid[r][c]) {
         grid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
       }
@@ -155,17 +166,21 @@ function getLineCells(
 
 export function WordSearchGame({
   gameState,
+  config,
   page,
   clues,
   onHudUpdate,
   onFinish,
 }: Props) {
+  const gridSize = Math.max(8, Math.min(12, Math.round(config?.gridSize ?? DEFAULT_GRID_SIZE)));
+  const wordLimit = Math.max(3, Math.min(8, Math.round(config?.rounds ?? 6)));
+
   const sourceWords = useMemo(() => {
     const fromClues = clues.map((c) => c.term);
     return [...fromClues, ...page.keywords];
   }, [clues, page.keywords]);
 
-  const [puzzle, setPuzzle] = useState(() => buildGrid(sourceWords));
+  const [puzzle, setPuzzle] = useState(() => buildGrid(sourceWords, gridSize, wordLimit));
   const [anchor, setAnchor] = useState<{ r: number; c: number } | null>(null);
   const [hoverCell, setHoverCell] = useState<{ r: number; c: number } | null>(null);
   const [foundWords, setFoundWords] = useState<string[]>([]);
@@ -191,7 +206,7 @@ export function WordSearchGame({
 
   useEffect(() => {
     if (gameState === "TITLE_MENU") {
-      setPuzzle(buildGrid(sourceWords));
+      setPuzzle(buildGrid(sourceWords, gridSize, wordLimit));
       setAnchor(null);
       setHoverCell(null);
       dragActiveRef.current = false;
@@ -204,7 +219,7 @@ export function WordSearchGame({
       setHintText("");
       setActiveTerm(undefined);
     }
-  }, [gameState, sourceWords]);
+  }, [gameState, sourceWords, gridSize, wordLimit]);
 
   useEffect(() => {
     onHudUpdate({
@@ -452,7 +467,7 @@ export function WordSearchGame({
             if (!dragActiveRef.current) setHoverCell(null);
           }}
           className="grid gap-0.5 bg-[#E2E2E2] dark:bg-[#262626] p-0.5 border border-[#0A0A0A] dark:border-white w-full max-w-[390px] touch-none select-none"
-          style={{ gridTemplateColumns: `repeat(${GRID_SIZE}, minmax(0, 1fr))` }}
+          style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
         >
           {puzzle.grid.map((row, r) =>
             row.map((letter, c) => {

@@ -20,6 +20,7 @@ export interface WorkspacePrefs {
   musicMood: MusicMood;
   theme: "light" | "dark";
   showBrowser: boolean;
+  browserDefaultV2?: boolean;
 }
 
 export const DEFAULT_PREFS: WorkspacePrefs = {
@@ -32,7 +33,8 @@ export const DEFAULT_PREFS: WorkspacePrefs = {
   musicVolume: 0.45,
   musicMood: "lofi",
   theme: "dark",
-  showBrowser: true,
+  showBrowser: false,
+  browserDefaultV2: true,
 };
 
 export function getLocalDateKey(date = new Date()): string {
@@ -218,9 +220,10 @@ export function loadPrefs(): WorkspacePrefs {
           : DEFAULT_PREFS.musicMood,
       theme: parsed.theme === "light" ? "light" : "dark",
       showBrowser:
-        typeof parsed.showBrowser === "boolean"
+        parsed.browserDefaultV2 && typeof parsed.showBrowser === "boolean"
           ? parsed.showBrowser
           : DEFAULT_PREFS.showBrowser,
+      browserDefaultV2: true,
     };
   } catch {
     return DEFAULT_PREFS;
@@ -333,7 +336,7 @@ export function getActiveCluesForGame(
   page: WebPageContext,
   clueScores: Record<string, number>
 ): ClueItem[] {
-  const source = game.customClues.length >= 4 ? game.customClues : page.clues;
+  const source = game.customClues.length > 0 ? game.customClues : page.clues;
   if (source.length === 0) return [];
   return [...source]
     .map((c) => ({

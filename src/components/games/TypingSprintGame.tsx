@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sfx } from "../../lib/audio";
-import type { ClueItem, GameState, WebPageContext } from "../../types";
+import type { ClueItem, GameConfig, GameState, WebPageContext } from "../../types";
 
 interface Props {
   gameState: GameState;
+  config?: GameConfig;
   page: WebPageContext;
   clues: ClueItem[];
   onHudUpdate: (hud: {
@@ -25,18 +26,22 @@ interface PromptItem {
 
 export function TypingSprintGame({
   gameState,
+  config,
   page,
   clues,
   onHudUpdate,
   onFinish,
 }: Props) {
+  const promptLimit = Math.max(2, Math.min(8, Math.round(config?.rounds ?? 4)));
+  const maxChars = Math.max(70, Math.min(180, Math.round(config?.maxChars ?? 135)));
+
   const prompts = useMemo<PromptItem[]>(() => {
     const out: PromptItem[] = [];
-    for (const s of page.sections.slice(0, 4)) {
+    for (const s of page.sections.slice(0, promptLimit)) {
       const sentence = s.body
         .split(/(?<=[.!?])\s+/)
         .map((t) => t.trim())
-        .find((t) => t.length >= 42 && t.length <= 135);
+        .find((t) => t.length >= 42 && t.length <= maxChars);
       if (sentence) {
         const matchedKeyword =
           page.keywords.find((kw) =>
@@ -53,16 +58,16 @@ export function TypingSprintGame({
       }
     }
     if (out.length === 0) {
-      for (const c of clues.slice(0, 4)) {
+      for (const c of clues.slice(0, promptLimit)) {
         out.push({
           id: c.id,
           term: c.term,
-          text: `${c.term}: ${c.clue}`.slice(0, 120),
+          text: `${c.term}: ${c.clue}`.slice(0, maxChars),
         });
       }
     }
     return out;
-  }, [page, clues]);
+  }, [page, clues, promptLimit, maxChars]);
 
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState("");

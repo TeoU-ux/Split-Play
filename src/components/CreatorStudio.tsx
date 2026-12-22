@@ -22,6 +22,7 @@ import type {
   Difficulty,
   EngineType,
   GameCategory,
+  GameConfig,
   GameRecord,
   WebPageContext,
 } from "../types";
@@ -37,6 +38,29 @@ interface Props {
 
 type EditorMode = "structured" | "json" | "split";
 
+type ConfigKey = Exclude<keyof GameConfig, "targetScore">;
+
+interface EngineFieldSpec {
+  key: ConfigKey;
+  label: string;
+  control: "range" | "number" | "segmented";
+  min: number;
+  max: number;
+  step: number;
+  defaultValue: number;
+  unit?: string;
+  decimals?: number;
+  options?: number[];
+  formatOption?: (val: number) => string;
+  hint?: string;
+}
+
+interface EngineSettingsSpec {
+  sectionTitle: string;
+  deckHint: string;
+  fields: EngineFieldSpec[];
+}
+
 interface RemixDraft {
   id: string;
   title: string;
@@ -45,17 +69,12 @@ interface RemixDraft {
   engine: EngineType;
   category: GameCategory;
   author: string;
+  ownerId?: string;
   difficulty: Difficulty;
   semanticProfile: string;
   controlsHint: string;
   isPublic: boolean;
-  config: {
-    speed: number;
-    density: number;
-    rounds: number;
-    gravity: number;
-    targetScore?: number;
-  };
+  config: GameConfig;
   customClues: ClueItem[];
   sandboxHtml: string;
   plays: number;
@@ -132,8 +151,213 @@ function clampNum(val: unknown, min: number, max: number, fallback: number): num
   return Math.min(max, Math.max(min, val));
 }
 
+const ENGINE_SETTINGS: Record<EngineType, EngineSettingsSpec> = {
+  "context-quiz": {
+    sectionTitle: "02. Quiz Rules & Scoring",
+    deckHint: "Powers each multiple-choice prompt, answer term, and distractor options.",
+    fields: [
+      { key: "rounds", label: "Questions", control: "number", min: 2, max: 12, step: 1, defaultValue: 6 },
+      {
+        key: "choices",
+        label: "Choices per Question",
+        control: "segmented",
+        min: 2,
+        max: 4,
+        step: 1,
+        defaultValue: 4,
+        options: [2, 3, 4],
+        formatOption: (v) => `${v} choices`,
+      },
+      { key: "streakBonus", label: "Streak Bonus", control: "range", min: 0, max: 50, step: 5, defaultValue: 25, unit: " pts" },
+    ],
+  },
+  "term-match": {
+    sectionTitle: "02. Term Match Rules",
+    deckHint: "Terms appear in the left column and definitions in the right column.",
+    fields: [
+      { key: "rounds", label: "Pairs per Board", control: "number", min: 3, max: 10, step: 1, defaultValue: 6 },
+    ],
+  },
+  "signal-memory": {
+    sectionTitle: "02. Memory Board Tuning",
+    deckHint: "Each term pairs with its matching clue card on the grid.",
+    fields: [
+      { key: "rounds", label: "Card Pairs", control: "number", min: 3, max: 8, step: 1, defaultValue: 6 },
+      { key: "flipDelayMs", label: "Mismatch Reveal", control: "range", min: 350, max: 1400, step: 50, defaultValue: 620, unit: " ms" },
+    ],
+  },
+  "typing-sprint": {
+    sectionTitle: "02. Typing Sprint Rules",
+    deckHint: "Clues become timed typing passages highlighting each key term.",
+    fields: [
+      { key: "rounds", label: "Passages", control: "number", min: 2, max: 8, step: 1, defaultValue: 4 },
+      { key: "maxChars", label: "Max Passage Length", control: "range", min: 70, max: 180, step: 5, defaultValue: 135, unit: " chars" },
+    ],
+  },
+  "word-search": {
+    sectionTitle: "02. Word Search Matrix",
+    deckHint: "Terms (4 letters up to grid width) are hidden horizontally, vertically, and diagonally.",
+    fields: [
+      { key: "rounds", label: "Hidden Words", control: "number", min: 3, max: 8, step: 1, defaultValue: 6 },
+      {
+        key: "gridSize",
+        label: "Grid Dimensions",
+        control: "segmented",
+        min: 8,
+        max: 12,
+        step: 2,
+        defaultValue: 10,
+        options: [8, 10, 12],
+        formatOption: (v) => `${v}×${v}`,
+      },
+    ],
+  },
+  "margin-drop": {
+    sectionTitle: "02. Plinko Physics & Board",
+    deckHint: "Clue terms label high-value matched red pegs on the Plinko board.",
+    fields: [
+      { key: "rounds", label: "Spheres", control: "number", min: 5, max: 20, step: 1, defaultValue: 12 },
+      { key: "gravity", label: "Drop Gravity", control: "range", min: 0.5, max: 1.6, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+      { key: "density", label: "Peg Density", control: "range", min: 0.7, max: 1.4, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+    ],
+  },
+  "maze-chase": {
+    sectionTitle: "02. Pac-Man Maze Tuning",
+    deckHint: "Terms label power pellets and bonus pickups inside the maze.",
+    fields: [
+      {
+        key: "lives",
+        label: "Starting Lives",
+        control: "segmented",
+        min: 1,
+        max: 5,
+        step: 1,
+        defaultValue: 3,
+        options: [1, 2, 3, 4, 5],
+      },
+      { key: "rounds", label: "Levels to Clear", control: "number", min: 1, max: 5, step: 1, defaultValue: 3 },
+      { key: "speed", label: "Maze Speed", control: "range", min: 0.6, max: 1.6, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+      { key: "powerDuration", label: "Power Pellet Time", control: "range", min: 3, max: 12, step: 1, defaultValue: 8, unit: "s" },
+      { key: "density", label: "Ghost Aggression", control: "range", min: 0.6, max: 1.5, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+    ],
+  },
+  "grid-break": {
+    sectionTitle: "02. Brick Breaker Tuning",
+    deckHint: "Terms label high-value concept bricks across the wall.",
+    fields: [
+      {
+        key: "lives",
+        label: "Starting Lives",
+        control: "segmented",
+        min: 1,
+        max: 5,
+        step: 1,
+        defaultValue: 3,
+        options: [1, 2, 3, 4, 5],
+      },
+      { key: "speed", label: "Ball Speed", control: "range", min: 0.6, max: 1.6, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+      { key: "density", label: "Brick Rows", control: "range", min: 0.8, max: 1.3, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+    ],
+  },
+  "orbital-invaders": {
+    sectionTitle: "02. Orbital Fleet Tuning",
+    deckHint: "Terms label incoming priority targets in the invader formation.",
+    fields: [
+      {
+        key: "lives",
+        label: "Hull Integrity",
+        control: "segmented",
+        min: 1,
+        max: 5,
+        step: 1,
+        defaultValue: 3,
+        options: [1, 2, 3, 4, 5],
+      },
+      { key: "speed", label: "Fleet Speed", control: "range", min: 0.6, max: 1.6, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+      { key: "density", label: "Enemy Fire Rate", control: "range", min: 0.7, max: 1.4, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+    ],
+  },
+  "focus-drift": {
+    sectionTitle: "02. Lane Drift Tuning",
+    deckHint: "Terms label collectible red signal nodes on the track.",
+    fields: [
+      { key: "speed", label: "Scroll Speed", control: "range", min: 0.6, max: 1.6, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+      { key: "density", label: "Obstacle Rate", control: "range", min: 0.6, max: 1.5, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+    ],
+  },
+  "apex-drive": {
+    sectionTitle: "02. Highway Traffic Tuning",
+    deckHint: "Terms label red turbo boost gates placed between traffic lanes.",
+    fields: [
+      { key: "speed", label: "Cruise Speed", control: "range", min: 0.6, max: 1.6, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+      { key: "density", label: "Traffic Density", control: "range", min: 0.6, max: 1.5, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+    ],
+  },
+  "vector-snake": {
+    sectionTitle: "02. Snake Pacing",
+    deckHint: "Terms label each vector food node spawned on the grid.",
+    fields: [
+      { key: "speed", label: "Snake Speed", control: "range", min: 0.6, max: 1.6, step: 0.1, defaultValue: 1, unit: "×", decimals: 1 },
+    ],
+  },
+  "custom-sandbox": {
+    sectionTitle: "02. Self-Contained HTML / CSS / JS Sandbox",
+    deckHint: "Custom sandboxes run directly in an isolated iframe.",
+    fields: [],
+  },
+};
+
 function getEngineMeta(engine: EngineType) {
   return ENGINES.find((e) => e.value === engine) || ENGINES[0];
+}
+
+function normalizeEngineConfig(
+  engine: EngineType,
+  raw?: Partial<Record<string, unknown>> | GameConfig,
+  useDefaultsWhenMissing = true
+): GameConfig {
+  const spec = ENGINE_SETTINGS[engine];
+  const out: GameConfig = {};
+  const src = (raw || {}) as Record<string, unknown>;
+
+  for (const field of spec.fields) {
+    const incoming = src[field.key];
+    let val =
+      typeof incoming === "number" && !Number.isNaN(incoming)
+        ? incoming
+        : useDefaultsWhenMissing
+          ? field.defaultValue
+          : field.defaultValue;
+    val = Math.min(field.max, Math.max(field.min, val));
+    if (field.options && field.options.length > 0) {
+      val = field.options.reduce((best, opt) =>
+        Math.abs(opt - val) < Math.abs(best - val) ? opt : best
+      );
+    } else if (field.step >= 1) {
+      val = Math.round(val / field.step) * field.step;
+    } else {
+      val = Number(val.toFixed(field.decimals ?? 2));
+    }
+    out[field.key] = val;
+  }
+
+  if (typeof src.targetScore === "number" && !Number.isNaN(src.targetScore) && src.targetScore > 0) {
+    out.targetScore = Math.max(50, Math.round(src.targetScore));
+  }
+  return out;
+}
+
+function formatConfigSummary(engine: EngineType, difficulty: Difficulty, config: GameConfig): string {
+  const spec = ENGINE_SETTINGS[engine];
+  const parts: string[] = [difficulty];
+  for (const f of spec.fields.slice(0, 3)) {
+    const raw = config[f.key] ?? f.defaultValue;
+    const valStr = f.formatOption
+      ? f.formatOption(raw)
+      : `${f.decimals ? raw.toFixed(f.decimals) : raw}${f.unit || ""}`;
+    parts.push(`${f.label}: ${valStr}`);
+  }
+  return parts.join(" · ");
 }
 
 function createDraftFromRecord(
@@ -153,17 +377,6 @@ function createDraftFromRecord(
       }))
     : page.clues.slice(0, 4).map((c, idx) => ({ ...c, id: c.id || `page-${idx}` }));
 
-  const speed = clampNum(record?.config?.speed, 0.5, 1.6, 1);
-  const density = clampNum(record?.config?.density, 0.6, 1.5, 1);
-  const gravity = clampNum(record?.config?.gravity, 0.5, 1.6, speed);
-  const rounds = Math.round(
-    clampNum(record?.config?.rounds, 3, 12, Math.max(4, Math.min(8, clues.length || 6)))
-  );
-  const targetScore =
-    typeof record?.config?.targetScore === "number" && record.config.targetScore > 0
-      ? Math.round(record.config.targetScore)
-      : undefined;
-
   return {
     id: record && !asRemix ? record.id : `user-${Date.now()}`,
     title: record
@@ -180,6 +393,7 @@ function createDraftFromRecord(
     engine,
     category: record?.category || engineMeta.category,
     author: record && !asRemix ? record.author || "You" : "You",
+    ownerId: asRemix ? undefined : record?.ownerId,
     difficulty: record?.difficulty || "normal",
     semanticProfile: record?.semanticProfile || "",
     controlsHint:
@@ -188,13 +402,7 @@ function createDraftFromRecord(
         ? "Interactive sandbox · Esc pause"
         : "Click or keyboard controls · Esc pause"),
     isPublic: asRemix ? false : Boolean(record?.isPublic),
-    config: {
-      speed,
-      density,
-      rounds,
-      gravity,
-      ...(targetScore !== undefined ? { targetScore } : {}),
-    },
+    config: normalizeEngineConfig(engine, record?.config),
     customClues: clues,
     sandboxHtml: record?.sandboxHtml || DEFAULT_SANDBOX_HTML,
     plays: asRemix ? 0 : record?.plays ?? 0,
@@ -247,15 +455,7 @@ function draftToRecord(
       (draft.engine === "custom-sandbox"
         ? "Interactive sandbox · Esc pause"
         : "Click or keyboard controls · Esc pause"),
-    config: {
-      speed: Number(draft.config.speed.toFixed(2)),
-      density: Number(draft.config.density.toFixed(2)),
-      rounds: draft.config.rounds,
-      gravity: Number(draft.config.gravity.toFixed(2)),
-      ...(typeof draft.config.targetScore === "number" && draft.config.targetScore > 0
-        ? { targetScore: Math.round(draft.config.targetScore) }
-        : {}),
-    },
+    config: normalizeEngineConfig(draft.engine, draft.config),
     customClues: cleanClues,
     ...(draft.engine === "custom-sandbox" ? { sandboxHtml: draft.sandboxHtml } : {}),
     isPublic: isSignedIn ? draft.isPublic : false,
@@ -263,6 +463,7 @@ function draftToRecord(
     highScore: draft.highScore,
     favorite: draft.favorite,
     createdAt: Date.now(),
+    ...(draft.ownerId ? { ownerId: draft.ownerId } : {}),
     ...(draft.remixedFrom ? { remixedFrom: draft.remixedFrom } : {}),
   };
   return record;
@@ -376,16 +577,10 @@ function parseAndValidateGameJson(
   }
 
   const titleStr = typeof obj.title === "string" ? obj.title : "";
-  const speed = clampNum(configObj.speed, 0.5, 1.6, fallbackDraft.config.speed);
-  const density = clampNum(configObj.density, 0.6, 1.5, fallbackDraft.config.density);
-  const gravity = clampNum(configObj.gravity, 0.5, 1.6, speed);
-  const rounds = Math.round(clampNum(configObj.rounds, 3, 12, fallbackDraft.config.rounds));
-  const targetScore =
-    typeof configObj.targetScore === "number" &&
-    !Number.isNaN(configObj.targetScore) &&
-    configObj.targetScore > 0
-      ? Math.round(configObj.targetScore)
-      : undefined;
+  const normalizedConfig = normalizeEngineConfig(engine, {
+    ...(engine === fallbackDraft.engine ? fallbackDraft.config : {}),
+    ...configObj,
+  });
 
   const nextDraft: RemixDraft = {
     id: typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : fallbackDraft.id,
@@ -401,18 +596,13 @@ function parseAndValidateGameJson(
     controlsHint:
       typeof obj.controlsHint === "string" ? obj.controlsHint : fallbackDraft.controlsHint,
     isPublic: typeof obj.isPublic === "boolean" ? obj.isPublic : fallbackDraft.isPublic,
-    config: {
-      speed,
-      density,
-      rounds,
-      gravity,
-      ...(targetScore !== undefined ? { targetScore } : {}),
-    },
+    config: normalizedConfig,
     customClues,
     sandboxHtml: typeof obj.sandboxHtml === "string" ? obj.sandboxHtml : fallbackDraft.sandboxHtml,
     plays: typeof obj.plays === "number" ? obj.plays : fallbackDraft.plays,
     highScore: typeof obj.highScore === "number" ? obj.highScore : fallbackDraft.highScore,
     favorite: typeof obj.favorite === "boolean" ? obj.favorite : fallbackDraft.favorite,
+    ownerId: fallbackDraft.ownerId,
     remixedFrom:
       typeof obj.remixedFrom === "string" ? obj.remixedFrom : fallbackDraft.remixedFrom,
   };
@@ -432,17 +622,16 @@ export function CreatorStudio({
   onSaveGame,
   onCancel,
 }: Props) {
-  const isEditing = Boolean(
-    initialDraft && initialDraft.source === "user" && !initialDraft.remixedFrom
-  );
-
   const [mode, setMode] = useState<EditorMode>("structured");
   const [draft, setDraft] = useState<RemixDraft>(() =>
     createDraftFromRecord(initialDraft, page, false)
   );
-  const [rawJson, setRawJson] = useState<string>(() =>
-    serializeDraftForEditor(createDraftFromRecord(initialDraft, page, false), isEditing, isSignedIn)
-  );
+  const isEditing = Boolean(initialDraft && games.some((g) => g.id === draft.id));
+  const [rawJson, setRawJson] = useState<string>(() => {
+    const startDraft = createDraftFromRecord(initialDraft, page, false);
+    const startEditing = Boolean(initialDraft && games.some((g) => g.id === startDraft.id));
+    return serializeDraftForEditor(startDraft, startEditing, isSignedIn);
+  });
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [jsonWarning, setJsonWarning] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -594,14 +783,30 @@ export function CreatorStudio({
         })
       );
       setDistractorInputs({});
-      updateDraft((prev) => ({
-        ...prev,
-        customClues: nextClues,
-        config: {
-          ...prev.config,
-          rounds: Math.max(4, Math.min(10, nextClues.length || prev.config.rounds)),
-        },
-      }));
+      updateDraft((prev) => {
+        const clueScaledEngines: EngineType[] = [
+          "context-quiz",
+          "term-match",
+          "signal-memory",
+          "word-search",
+          "typing-sprint",
+        ];
+        const roundsSpec = ENGINE_SETTINGS[prev.engine].fields.find((f) => f.key === "rounds");
+        const nextConfig =
+          roundsSpec && clueScaledEngines.includes(prev.engine)
+            ? {
+                ...prev.config,
+                rounds: Math.round(
+                  clampNum(nextClues.length, roundsSpec.min, roundsSpec.max, roundsSpec.defaultValue)
+                ),
+              }
+            : prev.config;
+        return {
+          ...prev,
+          customClues: nextClues,
+          config: nextConfig,
+        };
+      });
       setFeedback({
         kind: "ok",
         text: `Generated ${nextClues.length} clues directly from "${page.title}".`,
@@ -738,6 +943,9 @@ export function CreatorStudio({
                   ...p,
                   engine: nextEngine,
                   category: nextMeta.category,
+                  config: normalizeEngineConfig(nextEngine, {
+                    ...(p.config.targetScore ? { targetScore: p.config.targetScore } : {}),
+                  }),
                 }));
               }}
               className="w-full h-10 px-3 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#0D0D0D] text-sm text-[#0A0A0A] dark:text-white focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none"
@@ -845,66 +1053,61 @@ export function CreatorStudio({
         </div>
       </section>
 
-      {/* Section 2: Tuning & Rules */}
-      {draft.engine !== "custom-sandbox" && (
-        <section className="space-y-4">
-          <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[#E2E2E2] dark:border-[#262626]">
-            <h2 className="text-xs font-semibold text-[#0A0A0A] dark:text-white">
-              02. Physics &amp; Rule Tuning
-            </h2>
-            <span className="text-[11px] font-mono-num text-[#737373] dark:text-[#A3A3A3]">
-              {draft.difficulty} · {draft.config.speed.toFixed(1)}× speed · {draft.config.rounds} rounds
-            </span>
-          </div>
+      {/* Section 2: Engine-Specific Tuning & Rules */}
+      {draft.engine !== "custom-sandbox" && (() => {
+        const engineSpec = ENGINE_SETTINGS[draft.engine];
+        const resetEngineDefaults = () =>
+          updateDraft((p) => ({
+            ...p,
+            difficulty: "normal",
+            config: normalizeEngineConfig(p.engine, undefined),
+          }));
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <span className="text-xs font-semibold text-[#0A0A0A] dark:text-white block mb-1.5">
-                Difficulty
-              </span>
-              <div className="grid grid-cols-3 border border-[#D4D4D4] dark:border-[#333333] bg-[#F5F5F5] dark:bg-[#0D0D0D] p-0.5">
-                {DIFFICULTIES.map((opt) => {
-                  const active = draft.difficulty === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => updateDraft((p) => ({ ...p, difficulty: opt.value }))}
-                      className={`py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                        active
-                          ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black font-semibold"
-                          : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+        return (
+          <section className="space-y-4">
+            <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[#E2E2E2] dark:border-[#262626] flex-wrap">
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <h2 className="text-xs font-semibold text-[#0A0A0A] dark:text-white">
+                  {engineSpec.sectionTitle}
+                </h2>
+                <button
+                  type="button"
+                  onClick={resetEngineDefaults}
+                  className="text-[11px] font-medium text-[#737373] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white underline underline-offset-2 cursor-pointer"
+                >
+                  Reset defaults
+                </button>
               </div>
+              <span className="text-[11px] font-mono-num text-[#737373] dark:text-[#A3A3A3]">
+                {formatConfigSummary(draft.engine, draft.difficulty, draft.config)}
+              </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
                 <span className="text-xs font-semibold text-[#0A0A0A] dark:text-white block mb-1.5">
-                  Rounds
+                  Difficulty
                 </span>
-                <input
-                  type="number"
-                  min={3}
-                  max={12}
-                  value={draft.config.rounds}
-                  onChange={(e) =>
-                    updateDraft((p) => ({
-                      ...p,
-                      config: {
-                        ...p.config,
-                        rounds: Math.round(clampNum(Number(e.target.value), 3, 12, 6)),
-                      },
-                    }))
-                  }
-                  className="w-full h-9 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#0D0D0D] font-mono-num text-xs text-[#0A0A0A] dark:text-white focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none"
-                />
-              </label>
+                <div className="grid grid-cols-3 border border-[#D4D4D4] dark:border-[#333333] bg-[#F5F5F5] dark:bg-[#0D0D0D] p-0.5">
+                  {DIFFICULTIES.map((opt) => {
+                    const active = draft.difficulty === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => updateDraft((p) => ({ ...p, difficulty: opt.value }))}
+                        className={`py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black font-semibold"
+                            : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <label className="block">
                 <span className="text-xs font-semibold text-[#0A0A0A] dark:text-white block mb-1.5">
@@ -914,7 +1117,7 @@ export function CreatorStudio({
                   type="number"
                   min={0}
                   step={50}
-                  placeholder="Optional"
+                  placeholder="Optional goal (e.g. 500)"
                   value={draft.config.targetScore ?? ""}
                   onChange={(e) => {
                     const val = e.target.value.trim();
@@ -930,80 +1133,117 @@ export function CreatorStudio({
                 />
               </label>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-            <label className="block">
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="font-semibold text-[#0A0A0A] dark:text-white">Speed</span>
-                <span className="font-mono-num text-[#737373] dark:text-[#A3A3A3]">
-                  {draft.config.speed.toFixed(1)}×
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.5}
-                max={1.6}
-                step={0.1}
-                value={draft.config.speed}
-                onChange={(e) =>
-                  updateDraft((p) => ({
-                    ...p,
-                    config: { ...p.config, speed: Number(e.target.value) },
-                  }))
-                }
-                className="w-full accent-[#0A0A0A] dark:accent-white"
-              />
-            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
+              {engineSpec.fields.map((field) => {
+                const value = draft.config[field.key] ?? field.defaultValue;
 
-            <label className="block">
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="font-semibold text-[#0A0A0A] dark:text-white">Density</span>
-                <span className="font-mono-num text-[#737373] dark:text-[#A3A3A3]">
-                  {draft.config.density.toFixed(1)}×
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.6}
-                max={1.5}
-                step={0.1}
-                value={draft.config.density}
-                onChange={(e) =>
-                  updateDraft((p) => ({
-                    ...p,
-                    config: { ...p.config, density: Number(e.target.value) },
-                  }))
+                if (field.control === "segmented" && field.options) {
+                  return (
+                    <div key={field.key} className="block">
+                      <span className="text-xs font-semibold text-[#0A0A0A] dark:text-white block mb-1.5">
+                        {field.label}
+                      </span>
+                      <div
+                        className="grid border border-[#D4D4D4] dark:border-[#333333] bg-[#F5F5F5] dark:bg-[#0D0D0D] p-0.5"
+                        style={{ gridTemplateColumns: `repeat(${field.options.length}, minmax(0, 1fr))` }}
+                      >
+                        {field.options.map((opt) => {
+                          const active = value === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() =>
+                                updateDraft((p) => ({
+                                  ...p,
+                                  config: { ...p.config, [field.key]: opt },
+                                }))
+                              }
+                              className={`py-1.5 text-xs font-mono-num transition-colors cursor-pointer whitespace-nowrap ${
+                                active
+                                  ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black font-semibold"
+                                  : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white"
+                              }`}
+                            >
+                              {field.formatOption ? field.formatOption(opt) : opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
                 }
-                className="w-full accent-[#0A0A0A] dark:accent-white"
-              />
-            </label>
 
-            <label className="block">
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="font-semibold text-[#0A0A0A] dark:text-white">Gravity</span>
-                <span className="font-mono-num text-[#737373] dark:text-[#A3A3A3]">
-                  {draft.config.gravity.toFixed(1)}×
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.5}
-                max={1.6}
-                step={0.1}
-                value={draft.config.gravity}
-                onChange={(e) =>
-                  updateDraft((p) => ({
-                    ...p,
-                    config: { ...p.config, gravity: Number(e.target.value) },
-                  }))
+                if (field.control === "number") {
+                  return (
+                    <label key={field.key} className="block">
+                      <div className="flex justify-between text-xs mb-1.5">
+                        <span className="font-semibold text-[#0A0A0A] dark:text-white">
+                          {field.label}
+                        </span>
+                        <span className="font-mono-num text-[#737373] dark:text-[#A3A3A3]">
+                          {field.min}–{field.max}
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        min={field.min}
+                        max={field.max}
+                        step={field.step}
+                        value={value}
+                        onChange={(e) =>
+                          updateDraft((p) => ({
+                            ...p,
+                            config: {
+                              ...p.config,
+                              [field.key]: Math.round(
+                                clampNum(Number(e.target.value), field.min, field.max, field.defaultValue)
+                              ),
+                            },
+                          }))
+                        }
+                        className="w-full h-9 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#0D0D0D] font-mono-num text-xs text-[#0A0A0A] dark:text-white focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none"
+                      />
+                    </label>
+                  );
                 }
-                className="w-full accent-[#0A0A0A] dark:accent-white"
-              />
-            </label>
-          </div>
-        </section>
-      )}
+
+                const displayVal = field.decimals
+                  ? `${value.toFixed(field.decimals)}${field.unit || ""}`
+                  : `${value}${field.unit || ""}`;
+
+                return (
+                  <label key={field.key} className="block">
+                    <div className="flex justify-between text-xs mb-1.5">
+                      <span className="font-semibold text-[#0A0A0A] dark:text-white">
+                        {field.label}
+                      </span>
+                      <span className="font-mono-num text-[#737373] dark:text-[#A3A3A3]">
+                        {displayVal}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={field.min}
+                      max={field.max}
+                      step={field.step}
+                      value={value}
+                      onChange={(e) =>
+                        updateDraft((p) => ({
+                          ...p,
+                          config: { ...p.config, [field.key]: Number(e.target.value) },
+                        }))
+                      }
+                      className="w-full accent-[#0A0A0A] dark:accent-white"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Section 3: Content Deck or Custom Sandbox */}
       {draft.engine === "custom-sandbox" ? (
@@ -1045,7 +1285,7 @@ export function CreatorStudio({
                 03. Matched Clue &amp; Term Deck ({draft.customClues.length})
               </h2>
               <p className="text-[11px] text-[#737373] dark:text-[#A3A3A3] mt-0.5">
-                Powers pegs, signal nodes, bricks, quiz questions, and match pairs.
+                {ENGINE_SETTINGS[draft.engine].deckHint}
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -1330,9 +1570,9 @@ export function CreatorStudio({
   return (
     <div className="flex flex-col h-full bg-white dark:bg-black overflow-hidden">
       {/* Top Header */}
-      <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-[#E2E2E2] dark:border-[#262626] shrink-0 flex-wrap">
+      <div className="flex items-center justify-between gap-3 sm:gap-4 px-4 sm:px-5 py-3 sm:py-3.5 border-b border-[#E2E2E2] dark:border-[#262626] shrink-0 flex-wrap">
         <div className="min-w-0">
-          <h1 className="font-display text-xl font-bold tracking-tight text-[#0A0A0A] dark:text-white">
+          <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#0A0A0A] dark:text-white">
             {isEditing
               ? "Edit Mini-Game"
               : initialDraft
@@ -1348,7 +1588,7 @@ export function CreatorStudio({
           <button
             type="button"
             onClick={onCancel}
-            className="px-3 py-2 text-xs font-medium text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-medium text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white cursor-pointer whitespace-nowrap shrink-0"
           >
             Cancel
           </button>
@@ -1358,7 +1598,7 @@ export function CreatorStudio({
               const rec = buildValidRecord();
               if (rec) onSaveGame(rec, false, isSignedIn && draft.isPublic);
             }}
-            className="px-3.5 py-2 border border-[#0A0A0A] dark:border-white text-xs font-semibold text-[#0A0A0A] dark:text-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414] cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] sm:min-h-0 px-3.5 py-2 border border-[#0A0A0A] dark:border-white text-xs font-semibold text-[#0A0A0A] dark:text-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414] cursor-pointer whitespace-nowrap shrink-0"
           >
             Save
           </button>
@@ -1368,7 +1608,7 @@ export function CreatorStudio({
               const rec = buildValidRecord();
               if (rec) onSaveGame(rec, true, isSignedIn && draft.isPublic);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-4 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             Save &amp; Play
@@ -1377,13 +1617,13 @@ export function CreatorStudio({
       </div>
 
       {/* Studio Mode & Template Toolbar */}
-      <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-b border-[#E2E2E2] dark:border-[#262626] bg-[#F5F5F5] dark:bg-[#0D0D0D] shrink-0 flex-wrap">
+      <div className="flex items-center justify-between gap-2.5 sm:gap-3 px-4 sm:px-5 py-2.5 border-b border-[#E2E2E2] dark:border-[#262626] bg-[#F5F5F5] dark:bg-[#0D0D0D] shrink-0 flex-wrap">
         {/* Segmented Mode Switcher */}
         <div className="inline-flex items-center border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black p-0.5">
           <button
             type="button"
             onClick={() => setMode("structured")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               mode === "structured"
                 ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black font-semibold"
                 : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white"
@@ -1395,7 +1635,7 @@ export function CreatorStudio({
           <button
             type="button"
             onClick={() => setMode("json")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               mode === "json"
                 ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black font-semibold"
                 : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white"
@@ -1408,7 +1648,7 @@ export function CreatorStudio({
           <button
             type="button"
             onClick={() => setMode("split")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               mode === "split"
                 ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black font-semibold"
                 : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white"
@@ -1427,7 +1667,7 @@ export function CreatorStudio({
             onChange={(e) => {
               if (e.target.value) handleLoadTemplateGame(e.target.value);
             }}
-            className="h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-xs text-[#0A0A0A] dark:text-white focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none max-w-[200px]"
+            className="h-9 sm:h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-xs text-[#0A0A0A] dark:text-white focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none max-w-[180px] sm:max-w-[200px]"
           >
             <option value="">Load base game to remix…</option>
             {games.map((g) => (
@@ -1440,7 +1680,7 @@ export function CreatorStudio({
           <button
             type="button"
             onClick={() => jsonFileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-xs font-medium text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 h-9 sm:h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-xs font-medium text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white cursor-pointer whitespace-nowrap shrink-0"
           >
             <Upload className="w-3.5 h-3.5" />
             Import .json
@@ -1449,7 +1689,7 @@ export function CreatorStudio({
           <button
             type="button"
             onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-xs font-medium text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 h-9 sm:h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-xs font-medium text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white cursor-pointer whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
             Export .json
@@ -1470,7 +1710,7 @@ export function CreatorStudio({
       </div>
 
       {/* Main Editor Body */}
-      <div className="flex-1 overflow-y-auto swiss-scroll p-5 space-y-4">
+      <div className="flex-1 overflow-y-auto swiss-scroll p-4 sm:p-5 space-y-4">
         {feedback && (
           <div
             className={`px-3.5 py-2.5 border text-xs flex items-center gap-2 ${

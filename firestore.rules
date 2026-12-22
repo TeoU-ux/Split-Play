@@ -42,11 +42,13 @@ service cloud.firestore {
     // ---------- Entity Validation Blueprints ----------
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll([
-          'ownerId', 'displayName', 'focusSessions', 'focusStreak', 'dailyStreak', 'createdAt', 'updatedAt'
+          'ownerId', 'displayName', 'focusSessions', 'focusStreak', 'dailyStreak',
+          'termsAccepted', 'termsVersion', 'termsAcceptedAt', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'ownerId', 'email', 'displayName', 'photoURL', 'focusSessions', 'focusStreak',
-          'dailyStreak', 'lastDailyDate', 'createdAt', 'updatedAt'
+          'dailyStreak', 'lastDailyDate', 'termsAccepted', 'termsVersion', 'termsAcceptedAt',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == userId
@@ -58,6 +60,9 @@ service cloud.firestore {
         && data.focusStreak is number && data.focusStreak >= 0 && data.focusStreak <= 100000
         && data.dailyStreak is number && data.dailyStreak >= 0 && data.dailyStreak <= 100000
         && (!('lastDailyDate' in data) || (data.lastDailyDate is string && data.lastDailyDate.size() <= 20))
+        && data.termsAccepted is bool && data.termsAccepted == true
+        && data.termsVersion is string && data.termsVersion.size() >= 1 && data.termsVersion.size() <= 32
+        && data.termsAcceptedAt is timestamp
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -166,6 +171,7 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isVerified() && isOwner(userId) && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
+        && incoming().termsAcceptedAt == request.time
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerified() && isOwner(userId) && isValidId(userId)
@@ -173,9 +179,16 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && (
+          (('termsAcceptedAt' in existing())
+            && incoming().termsVersion == existing().termsVersion
+            && incoming().termsAcceptedAt == existing().termsAcceptedAt)
+          || ((!('termsAcceptedAt' in existing()) || incoming().termsVersion != existing().termsVersion)
+            && incoming().termsAcceptedAt == request.time)
+        )
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'email', 'displayName', 'photoURL', 'focusSessions', 'focusStreak',
-          'dailyStreak', 'lastDailyDate', 'updatedAt'
+          'dailyStreak', 'lastDailyDate', 'termsAccepted', 'termsVersion', 'termsAcceptedAt', 'updatedAt'
         ]);
       allow delete: if isVerified() && isOwner(userId) && isValidId(userId);
 
@@ -221,7 +234,8 @@ service cloud.firestore {
     // ---------- /games/{gameId} (Shared Community Game Library) ----------
     match /games/{gameId} {
       allow get: if isValidId(gameId) && (
-        existing().isPublic == true
+        resource == null
+        || existing().isPublic == true
         || (isSignedIn() && existing().ownerId == request.auth.uid)
       );
       allow list: if resource.data.isPublic == true
@@ -251,7 +265,10 @@ service cloud.firestore {
             && incoming().plays == existing().plays + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['plays', 'updatedAt']))
         );
-      allow delete: if isVerified() && isValidId(gameId) && existing().ownerId == request.auth.uid;
+      allow delete: if isVerified() && isValidId(gameId) && (
+        resource == null
+        || existing().ownerId == request.auth.uid
+      );
     }
 
     // ---------- /leaderboards/{entryId} (Global Public High Scores — Zero PII) ----------
@@ -278,7 +295,10 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'playerName', 'photoURL', 'gameTitle', 'category', 'score', 'plays', 'updatedAt'
         ]);
-      allow delete: if isVerified() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+      allow delete: if isVerified() && isValidId(entryId) && (
+        resource == null
+        || existing().ownerId == request.auth.uid
+      );
     }
   }
 }

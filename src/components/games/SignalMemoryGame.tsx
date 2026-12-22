@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { sfx } from "../../lib/audio";
-import type { ClueItem, GameState } from "../../types";
+import type { ClueItem, GameConfig, GameState } from "../../types";
 
 interface Props {
   gameState: GameState;
+  config?: GameConfig;
   clues: ClueItem[];
   onHudUpdate: (hud: { score: number; moves: number; pairs: number; totalPairs: number; activeTerm?: string }) => void;
   onFinish: (score: number, summary: string, victory?: boolean) => void;
@@ -16,8 +17,8 @@ interface Card {
   text: string;
 }
 
-function buildDeck(clues: ClueItem[]): Card[] {
-  const subset = clues.slice(0, 6);
+function buildDeck(clues: ClueItem[], pairLimit: number): Card[] {
+  const subset = clues.slice(0, pairLimit);
   const cards: Card[] = [];
   for (const c of subset) {
     cards.push({ uid: `${c.id}-t`, pairId: c.id, kind: "term", text: c.term });
@@ -35,9 +36,11 @@ function buildDeck(clues: ClueItem[]): Card[] {
   return cards;
 }
 
-export function SignalMemoryGame({ gameState, clues, onHudUpdate, onFinish }: Props) {
-  const totalPairs = useMemo(() => Math.min(6, clues.length), [clues]);
-  const [cards, setCards] = useState<Card[]>(() => buildDeck(clues));
+export function SignalMemoryGame({ gameState, config, clues, onHudUpdate, onFinish }: Props) {
+  const pairLimit = Math.max(3, Math.min(8, Math.round(config?.rounds ?? 6)));
+  const flipDelayMs = Math.max(350, Math.min(1400, Math.round(config?.flipDelayMs ?? 620)));
+  const totalPairs = useMemo(() => Math.min(pairLimit, clues.length), [clues.length, pairLimit]);
+  const [cards, setCards] = useState<Card[]>(() => buildDeck(clues, pairLimit));
   const [flipped, setFlipped] = useState<string[]>([]);
   const [matchedPairs, setMatchedPairs] = useState<string[]>([]);
   const [moves, setMoves] = useState(0);
@@ -46,14 +49,14 @@ export function SignalMemoryGame({ gameState, clues, onHudUpdate, onFinish }: Pr
 
   useEffect(() => {
     if (gameState === "TITLE_MENU") {
-      setCards(buildDeck(clues));
+      setCards(buildDeck(clues, pairLimit));
       setFlipped([]);
       setMatchedPairs([]);
       setMoves(0);
       setScore(0);
       setLocked(false);
     }
-  }, [gameState, clues]);
+  }, [gameState, clues, pairLimit]);
 
   useEffect(() => {
     const flippedTermCard = cards.find((c) => flipped.includes(c.uid) && c.kind === "term");
@@ -107,7 +110,7 @@ export function SignalMemoryGame({ gameState, clues, onHudUpdate, onFinish }: Pr
           sfx.miss();
           setFlipped([]);
           setLocked(false);
-        }, 620);
+        }, flipDelayMs);
       }
     }
   };

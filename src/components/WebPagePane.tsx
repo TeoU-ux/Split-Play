@@ -164,7 +164,7 @@ export function WebPagePane({
   return (
     <div className="flex flex-col h-full bg-[#F5F5F5] dark:bg-[#0A0A0A] overflow-hidden">
       {/* Browser-style Address Bar */}
-      <div className="px-4 py-3 bg-white dark:bg-black border-b border-[#E2E2E2] dark:border-[#262626] space-y-2.5 shrink-0">
+      <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-white dark:bg-black border-b border-[#E2E2E2] dark:border-[#262626] space-y-2.5 shrink-0">
         <form onSubmit={handleLoadUrl} className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Globe className="w-3.5 h-3.5 text-[#737373] dark:text-[#A3A3A3] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -173,7 +173,7 @@ export function WebPagePane({
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="Enter any public https:// URL to load in Reader view"
-              className="w-full h-9 pl-8 pr-3 bg-[#F5F5F5] dark:bg-[#0D0D0D] border border-[#D4D4D4] dark:border-[#333333] font-mono-num text-xs text-[#0A0A0A] dark:text-white focus:bg-white dark:focus:bg-black focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none transition-colors"
+              className="w-full h-10 sm:h-9 pl-8 pr-3 bg-[#F5F5F5] dark:bg-[#0D0D0D] border border-[#D4D4D4] dark:border-[#333333] font-mono-num text-xs text-[#0A0A0A] dark:text-white focus:bg-white dark:focus:bg-black focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none transition-colors"
             />
           </div>
           <button
@@ -181,7 +181,7 @@ export function WebPagePane({
             disabled={fetching}
             title="Fetch URL"
             aria-label="Fetch URL"
-            className="h-9 px-3 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] disabled:opacity-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            className="h-10 sm:h-9 px-3 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] disabled:opacity-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {fetching ? "Loading…" : "Go"}
             {!fetching && <ArrowRight className="w-3 h-3" />}
@@ -189,7 +189,7 @@ export function WebPagePane({
           <button
             type="button"
             onClick={() => setShowPaste((v) => !v)}
-            className={`h-9 px-2.5 border text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+            className={`h-10 sm:h-9 px-2.5 border text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               showPaste
                 ? "border-[#0A0A0A] dark:border-white bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                 : "border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white"
@@ -204,7 +204,7 @@ export function WebPagePane({
               onClick={onHideBrowser}
               title="Hide browser pane"
               aria-label="Hide browser pane"
-              className="h-9 w-9 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white hover:border-[#0A0A0A] dark:hover:border-white inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              className="h-10 w-10 sm:h-9 sm:w-9 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white hover:border-[#0A0A0A] dark:hover:border-white inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -241,7 +241,7 @@ export function WebPagePane({
                       block: "nearest",
                     });
                   }}
-                  className={`px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2.5 sm:px-2 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                       : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414]"
@@ -258,7 +258,7 @@ export function WebPagePane({
             onClick={onResyncMatches}
             disabled={matchState.status === "loading"}
             title="Re-match games and clues to this page"
-            className="inline-flex items-center gap-1 text-[11px] font-mono-num text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-1.5 sm:px-0 text-[11px] font-mono-num text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3 h-3 ${matchState.status === "loading" ? "animate-spin" : ""}`}
@@ -281,7 +281,7 @@ export function WebPagePane({
                 type="button"
                 onClick={() => setShowPaste(false)}
                 aria-label="Close paste drawer"
-                className="text-[#737373] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white cursor-pointer"
+                className="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-[#737373] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -291,7 +291,7 @@ export function WebPagePane({
               value={pasteTitle}
               onChange={(e) => setPasteTitle(e.target.value)}
               placeholder="Page title"
-              className="w-full h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#0D0D0D] text-xs text-[#0A0A0A] dark:text-white focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none"
+              className="w-full h-9 sm:h-8 px-2.5 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#0D0D0D] text-xs text-[#0A0A0A] dark:text-white focus:border-[#0A0A0A] dark:focus:border-white focus:outline-none"
             />
             <textarea
               rows={3}
@@ -303,7 +303,7 @@ export function WebPagePane({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="px-3.5 py-1.5 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] cursor-pointer"
+                className="px-3.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] cursor-pointer"
               >
                 Load & Match
               </button>
@@ -313,7 +313,7 @@ export function WebPagePane({
       </div>
 
       {/* Swiss Editorial Reading Canvas */}
-      <div className="flex-1 overflow-y-auto swiss-scroll px-6 py-7 sm:px-9 sm:py-9">
+      <div className="flex-1 overflow-y-auto swiss-scroll px-4 py-5 sm:px-9 sm:py-9">
         <article className="max-w-[65ch] mx-auto">
           <div className="flex items-center gap-2 text-xs font-mono-num text-[#737373] dark:text-[#A3A3A3] mb-3">
             <span>{activePage.domain}</span>

@@ -88,16 +88,17 @@ export function OrbitalInvadersGame({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const speedMult = config.speed ?? 1;
+    const fireDensity = Math.max(0.6, Math.min(1.5, config.density ?? 1));
     const terms = cluesRef.current.map((c) => c.term);
     let px = W / 2;
     const py = H - 46;
     let score = 0;
     let wave = 1;
-    let lives = 3;
+    let lives = Math.max(1, Math.min(5, Math.round(config.lives ?? 3)));
     let lastTerm = "";
     let ended = false;
     let shootCooldown = 0;
-    let enemyFireTimer = 1.1;
+    let enemyFireTimer = 1.1 / fireDensity;
     let fleetDir = 1;
     let fleetOffsetY = 0;
     let shake = 0;
@@ -223,7 +224,7 @@ export function OrbitalInvadersGame({
         // Enemy fire
         enemyFireTimer -= dt;
         if (enemyFireTimer <= 0 && alive.length > 0) {
-          enemyFireTimer = Math.max(0.45, 1.25 - wave * 0.12);
+          enemyFireTimer = Math.max(0.35, (1.25 - wave * 0.12) / fireDensity);
           const shooter = alive[Math.floor(Math.random() * alive.length)];
           bullets.push({
             x: shooter.x + shooter.w / 2,
@@ -351,7 +352,7 @@ export function OrbitalInvadersGame({
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [size, config.speed, gameState === "TITLE_MENU"]);
+  }, [size, config.speed, config.lives, config.density, gameState === "TITLE_MENU"]);
 
   return (
     <div ref={containerRef} className="relative w-full h-full bg-white dark:bg-black overflow-hidden">

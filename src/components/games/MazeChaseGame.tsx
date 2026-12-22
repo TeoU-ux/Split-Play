@@ -156,6 +156,11 @@ export function MazeChaseGame({
     };
     populateBoard();
 
+    const initialLives = Math.max(1, Math.min(5, Math.round(config.lives ?? 3)));
+    const maxLevels = Math.max(1, Math.min(5, Math.round(config.rounds ?? 3)));
+    const powerSec = Math.max(3, Math.min(12, config.powerDuration ?? 8));
+    const ghostAggression = Math.max(0.6, Math.min(1.5, config.density ?? 1));
+
     let level = 1;
     let px = 9;
     let py = 12;
@@ -171,7 +176,7 @@ export function MazeChaseGame({
     let frightened = 0;
     let ghostCombo = 0;
     let score = 0;
-    let lives = 3;
+    let lives = initialLives;
     let elapsed = 0;
     let freezeTimer = 0;
     let lastTerm = "";
@@ -182,9 +187,9 @@ export function MazeChaseGame({
 
     const createGhosts = (): Ghost[] => [
       { id: 0, x: 9, y: 7, prevX: 9, prevY: 7, dirX: -1, dirY: 0, homeX: 9, homeY: 9, scatterX: COLS - 2, scatterY: 1, releaseAt: 0, eaten: false },
-      { id: 1, x: 8, y: 9, prevX: 8, prevY: 9, dirX: 1, dirY: 0, homeX: 8, homeY: 9, scatterX: 1, scatterY: 1, releaseAt: 2.2, eaten: false },
-      { id: 2, x: 9, y: 9, prevX: 9, prevY: 9, dirX: 0, dirY: -1, homeX: 9, homeY: 9, scatterX: COLS - 2, scatterY: ROWS - 2, releaseAt: 4.5, eaten: false },
-      { id: 3, x: 10, y: 9, prevX: 10, prevY: 9, dirX: -1, dirY: 0, homeX: 10, homeY: 9, scatterX: 1, scatterY: ROWS - 2, releaseAt: 6.8, eaten: false },
+      { id: 1, x: 8, y: 9, prevX: 8, prevY: 9, dirX: 1, dirY: 0, homeX: 8, homeY: 9, scatterX: 1, scatterY: 1, releaseAt: 2.2 / ghostAggression, eaten: false },
+      { id: 2, x: 9, y: 9, prevX: 9, prevY: 9, dirX: 0, dirY: -1, homeX: 9, homeY: 9, scatterX: COLS - 2, scatterY: ROWS - 2, releaseAt: 4.5 / ghostAggression, eaten: false },
+      { id: 3, x: 10, y: 9, prevX: 10, prevY: 9, dirX: -1, dirY: 0, homeX: 10, homeY: 9, scatterX: 1, scatterY: ROWS - 2, releaseAt: 6.8 / ghostAggression, eaten: false },
     ];
     let ghosts = createGhosts();
 
@@ -316,7 +321,7 @@ export function MazeChaseGame({
       const powerTerm = powerNodes.get(key);
       if (powerTerm) {
         powerNodes.delete(key);
-        frightened = Math.max(5.5, 8 - (level - 1) * 0.5);
+        frightened = Math.max(3, powerSec - (level - 1) * 0.5);
         ghostCombo = 0;
         score += 50;
         lastTerm = powerTerm;
@@ -344,7 +349,7 @@ export function MazeChaseGame({
       }
 
       if (dots.size === 0 && powerNodes.size === 0 && !ended) {
-        if (level < 3) {
+        if (level < maxLevels) {
           level++;
           score += 250;
           bonusSpawned = false;
@@ -409,9 +414,10 @@ export function MazeChaseGame({
         }
 
         let chosen = pool[0];
+        const chaseChance = Math.min(0.95, 0.72 * ghostAggression);
         if (frightened > 0 && !g.eaten && !inHouse) {
           chosen = pool[Math.floor(Math.random() * pool.length)];
-        } else if (g.eaten || inHouse || Math.random() < 0.8) {
+        } else if (g.eaten || inHouse || Math.random() < chaseChance) {
           pool.sort((a, b) => {
             const da = Math.hypot(g.x + a[0] - targetX, g.y + a[1] - targetY);
             const db = Math.hypot(g.x + b[0] - targetX, g.y + b[1] - targetY);
@@ -477,7 +483,8 @@ export function MazeChaseGame({
 
       const playerInterval = 0.145 / (speedRef.current * (1 + (level - 1) * 0.08));
       const ghostInterval =
-        (frightened > 0 ? 0.25 : 0.185) / (speedRef.current * (1 + (level - 1) * 0.09));
+        (frightened > 0 ? 0.25 : 0.185) /
+        (speedRef.current * ghostAggression * (1 + (level - 1) * 0.09));
 
       if (stateRef.current === "PLAYING" && !ended) {
         mouthPhase += dt * 13;
@@ -700,7 +707,7 @@ export function MazeChaseGame({
       canvas.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
-  }, []);
+  }, [config.lives, config.rounds, config.powerDuration, config.density]);
 
   return (
     <div ref={containerRef} className="relative w-full h-full bg-white dark:bg-black overflow-hidden">

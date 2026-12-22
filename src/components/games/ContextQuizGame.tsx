@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { sfx } from "../../lib/audio";
-import type { ClueItem, GameState } from "../../types";
+import type { ClueItem, GameConfig, GameState } from "../../types";
 
 interface Props {
   gameState: GameState;
+  config?: GameConfig;
   clues: ClueItem[];
   onHudUpdate: (hud: { score: number; streak: number; index: number; total: number; activeTerm?: string }) => void;
   onFinish: (score: number, summary: string, victory?: boolean) => void;
@@ -14,24 +15,28 @@ interface Question {
   choices: string[];
 }
 
-export function ContextQuizGame({ gameState, clues, onHudUpdate, onFinish }: Props) {
+export function ContextQuizGame({ gameState, config, clues, onHudUpdate, onFinish }: Props) {
+  const questionLimit = Math.max(2, Math.min(12, Math.round(config?.rounds ?? 6)));
+  const choiceCount = Math.max(2, Math.min(4, Math.round(config?.choices ?? 4)));
+  const streakBonus = Math.max(0, Math.min(50, Math.round(config?.streakBonus ?? 25)));
+
   const questions = useMemo<Question[]>(() => {
-    const base = clues.slice(0, 6);
+    const base = clues.slice(0, questionLimit);
     const allTerms = base.map((c) => c.term);
     return base.map((clue) => {
       const distractors = [...clue.distractors];
       for (const fallback of allTerms) {
-        if (distractors.length >= 3) break;
+        if (distractors.length >= choiceCount - 1) break;
         if (fallback.toLowerCase() !== clue.term.toLowerCase() && !distractors.includes(fallback)) {
           distractors.push(fallback);
         }
       }
-      const choices = [clue.term, ...distractors.slice(0, 3)].sort(
+      const choices = [clue.term, ...distractors.slice(0, choiceCount - 1)].sort(
         (a, b) => ((a.length * 7 + a.charCodeAt(0)) % 13) - ((b.length * 7 + b.charCodeAt(0)) % 13)
       );
       return { clue, choices };
     });
-  }, [clues]);
+  }, [clues, questionLimit, choiceCount]);
 
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
@@ -75,14 +80,14 @@ export function ContextQuizGame({ gameState, clues, onHudUpdate, onFinish }: Pro
         const nextStreak = streak + 1;
         setStreak(nextStreak);
         setCorrectCount((c) => c + 1);
-        setScore((s) => s + 100 + (nextStreak - 1) * 25);
+        setScore((s) => s + 100 + (nextStreak - 1) * streakBonus);
         sfx.chime(nextStreak);
       } else {
         setStreak(0);
         sfx.miss();
       }
     },
-    [gameState, current, picked, streak]
+    [gameState, current, picked, streak, streakBonus]
   );
 
   useEffect(() => {

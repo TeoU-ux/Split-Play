@@ -5,18 +5,33 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { ArrowLeftRight, Globe, Moon, Music, Sun, Volume2, VolumeX } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Compass,
+  Globe,
+  Keyboard,
+  Moon,
+  Music,
+  PlusSquare,
+  Puzzle,
+  Sun,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { SAMPLE_PAGES } from "./data/samplePages";
 import { BUILT_IN_GAMES } from "./data/builtInGames";
 import { setAudioSettings, type SynthPreset } from "./lib/audio";
 import { syncBackgroundMusic, type MusicMood } from "./lib/ambientMusic";
 import { getDailyChallengeLineup } from "./lib/dailyChallenge";
 import {
+  CURRENT_TERMS_VERSION,
   auth,
   deleteSharedGame,
   ensureUserProfile,
   fetchSharedGames,
   fetchUserDailyChallenges,
+  fetchUserProfile,
   fetchUserProgress,
   incrementSharedGamePlays,
   saveSharedGame,
@@ -58,6 +73,8 @@ import { ExtensionExporter } from "./components/ExtensionExporter";
 import { LeaderboardView } from "./components/LeaderboardView";
 import { AudioSettingsModal } from "./components/AudioSettingsModal";
 import { AudioVisualizer } from "./components/AudioVisualizer";
+import { ShortcutsModal } from "./components/ShortcutsModal";
+import { TermsModal } from "./components/TermsModal";
 import { WebPagePane } from "./components/WebPagePane";
 
 const EMPTY_MATCH_STATE: SemanticMatchState = {
@@ -90,9 +107,24 @@ export default function App() {
 
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [pendingTermsUser, setPendingTermsUser] = useState<User | null>(null);
+  const [termsBusy, setTermsBusy] = useState(false);
+  const [termsError, setTermsError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [audioOpen, setAudioOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [isDesktopHeader, setIsDesktopHeader] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 768px)").matches : true
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setIsDesktopHeader(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const matchCacheRef = useRef<Map<string, SemanticMatchState>>(new Map());
@@ -167,88 +199,121 @@ export default function App() {
     };
   }, [prefs.musicEnabled, prefs.musicVolume, prefs.musicMood, prefs.muted]);
 
-  // Firebase Auth readiness gate + cloud library hydration
+  const hydrateSignedInUser = useCallback(
+    async (targetUser: User) => {
+      const [shared, profile, progressMap, dailyMap] = await Promise.all([
+        fetchSharedGames(targetUser.uid),
+        ensureUserProfile(
+          targetUser,
+          {
+            focusSessions: focusStats.completedSessions,
+            focusStreak: focusStats.streak,
+            dailyStreak: dailyProgress.streak,
+            lastDailyDate: dailyProgress.lastCompletedDate ?? undefined,
+          },
+          CURRENT_TERMS_VERSION
+        ),
+        fetchUserProgress(targetUser.uid),
+        fetchUserDailyChallenges(targetUser.uid),
+      ]);
+
+      setFocusStats((prev) => ({
+        completedSessions: Math.max(prev.completedSessions, profile.focusSessions),
+        streak: Math.max(prev.streak, profile.focusStreak),
+      }));
+
+      const todayCloud = dailyMap[todayKey];
+      if (todayCloud) {
+        setDailyProgress((prev) => ({
+          dateKey: todayKey,
+          gameIds: Array.from(new Set([...prev.gameIds, ...todayCloud.gameIds])).slice(0, 12),
+          bestScore: Math.max(prev.bestScore, todayCloud.bestScore),
+          completedCount: Math.max(prev.completedCount, todayCloud.completedCount),
+          streak: Math.max(prev.streak, profile.dailyStreak),
+          lastCompletedDate: profile.lastDailyDate ?? prev.lastCompletedDate,
+        }));
+      } else {
+        setDailyProgress((prev) => ({
+          ...prev,
+          streak: Math.max(prev.streak, profile.dailyStreak),
+          lastCompletedDate: profile.lastDailyDate ?? prev.lastCompletedDate,
+        }));
+      }
+
+      setGames((prev) => {
+        const localMap = new Map(prev.map((g) => [g.id, g]));
+        const mergedShared = shared.map((sg) => {
+          const local = localMap.get(sg.id);
+          const prog = progressMap[sg.id];
+          return {
+            ...sg,
+            highScore: Math.max(local?.highScore ?? 0, prog?.highScore ?? 0),
+            plays: Math.max(sg.plays, prog?.plays ?? 0),
+            favorite: prog ? prog.favorite : Boolean(local?.favorite),
+          };
+        });
+        const sharedIds = new Set(mergedShared.map((g) => g.id));
+        const localOnly = prev
+          .filter((g) => g.source !== "community" && !sharedIds.has(g.id))
+          .map((g) => {
+            const prog = progressMap[g.id];
+            if (!prog) return g;
+            return {
+              ...g,
+              highScore: Math.max(g.highScore, prog.highScore),
+              plays: Math.max(g.plays, prog.plays),
+              favorite: prog.favorite,
+            };
+          });
+        const builtInIds = new Set(BUILT_IN_GAMES.map((b) => b.id));
+        const builtIns = localOnly.filter((g) => builtInIds.has(g.id));
+        const userLocal = localOnly.filter((g) => !builtInIds.has(g.id));
+        return [...userLocal, ...mergedShared, ...builtIns];
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [todayKey]
+  );
+
+  // Firebase Auth readiness gate + first-time Terms & Conditions check
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
       setAuthReady(true);
 
       try {
-        const shared = await fetchSharedGames(nextUser?.uid ?? null);
-        if (nextUser) {
-          const [profile, progressMap, dailyMap] = await Promise.all([
-            ensureUserProfile(nextUser, {
-              focusSessions: focusStats.completedSessions,
-              focusStreak: focusStats.streak,
-              dailyStreak: dailyProgress.streak,
-              lastDailyDate: dailyProgress.lastCompletedDate ?? undefined,
-            }),
-            fetchUserProgress(nextUser.uid),
-            fetchUserDailyChallenges(nextUser.uid),
-          ]);
-
-          setFocusStats((prev) => ({
-            completedSessions: Math.max(prev.completedSessions, profile.focusSessions),
-            streak: Math.max(prev.streak, profile.focusStreak),
-          }));
-
-          const todayCloud = dailyMap[todayKey];
-          if (todayCloud) {
-            setDailyProgress((prev) => ({
-              dateKey: todayKey,
-              gameIds: Array.from(new Set([...prev.gameIds, ...todayCloud.gameIds])).slice(0, 12),
-              bestScore: Math.max(prev.bestScore, todayCloud.bestScore),
-              completedCount: Math.max(prev.completedCount, todayCloud.completedCount),
-              streak: Math.max(prev.streak, profile.dailyStreak),
-              lastCompletedDate: profile.lastDailyDate ?? prev.lastCompletedDate,
-            }));
-          } else {
-            setDailyProgress((prev) => ({
-              ...prev,
-              streak: Math.max(prev.streak, profile.dailyStreak),
-              lastCompletedDate: profile.lastDailyDate ?? prev.lastCompletedDate,
-            }));
-          }
-
-          setGames((prev) => {
-            const localMap = new Map(prev.map((g) => [g.id, g]));
-            const mergedShared = shared.map((sg) => {
-              const local = localMap.get(sg.id);
-              const prog = progressMap[sg.id];
-              return {
-                ...sg,
-                highScore: Math.max(local?.highScore ?? 0, prog?.highScore ?? 0),
-                plays: Math.max(sg.plays, prog?.plays ?? 0),
-                favorite: prog ? prog.favorite : Boolean(local?.favorite),
-              };
-            });
-            const sharedIds = new Set(mergedShared.map((g) => g.id));
-            const localOnly = prev
-              .filter((g) => g.source !== "community" && !sharedIds.has(g.id))
-              .map((g) => {
-                const prog = progressMap[g.id];
-                if (!prog) return g;
-                return {
-                  ...g,
-                  highScore: Math.max(g.highScore, prog.highScore),
-                  plays: Math.max(g.plays, prog.plays),
-                  favorite: prog.favorite,
-                };
-              });
-            const builtInIds = new Set(BUILT_IN_GAMES.map((b) => b.id));
-            const builtIns = localOnly.filter((g) => builtInIds.has(g.id));
-            const userLocal = localOnly.filter((g) => !builtInIds.has(g.id));
-            return [...userLocal, ...mergedShared, ...builtIns];
-          });
-        } else {
-          // Guest: show public community games alongside local/built-in games
+        if (!nextUser) {
+          setPendingTermsUser(null);
+          setTermsError(null);
+          setUser(null);
+          const shared = await fetchSharedGames(null);
           setGames((prev) => {
             const localOnly = prev.filter((g) => g.source !== "community");
             const localIds = new Set(localOnly.map((g) => g.id));
             const publicExtras = shared.filter((sg) => !localIds.has(sg.id));
             return [...localOnly, ...publicExtras];
           });
+          return;
         }
+
+        const profile = await fetchUserProfile(nextUser.uid);
+        if (!profile || !profile.termsAccepted || profile.termsVersion !== CURRENT_TERMS_VERSION) {
+          setUser(null);
+          setTermsError(null);
+          setPendingTermsUser(nextUser);
+          const shared = await fetchSharedGames(null);
+          setGames((prev) => {
+            const localOnly = prev.filter((g) => g.source !== "community");
+            const localIds = new Set(localOnly.map((g) => g.id));
+            const publicExtras = shared.filter((sg) => !localIds.has(sg.id));
+            return [...localOnly, ...publicExtras];
+          });
+          return;
+        }
+
+        setPendingTermsUser(null);
+        setTermsError(null);
+        setUser(nextUser);
+        await hydrateSignedInUser(nextUser);
       } catch (err) {
         console.error("Cloud sync warning:", err);
         setCloudNotice("Cloud library sync unavailable right now; using local storage.");
@@ -256,8 +321,7 @@ export default function App() {
       }
     });
     return unsubscribe;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [todayKey]);
+  }, [hydrateSignedInUser]);
 
   const handleSignIn = async () => {
     setAuthBusy(true);
@@ -275,9 +339,52 @@ export default function App() {
   const handleSignOut = async () => {
     setAuthBusy(true);
     try {
+      setPendingTermsUser(null);
+      setUser(null);
       await signOutUser();
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleAcceptTerms = async () => {
+    if (!pendingTermsUser) return;
+    setTermsBusy(true);
+    setTermsError(null);
+    try {
+      await ensureUserProfile(
+        pendingTermsUser,
+        {
+          focusSessions: focusStats.completedSessions,
+          focusStreak: focusStats.streak,
+          dailyStreak: dailyProgress.streak,
+          lastDailyDate: dailyProgress.lastCompletedDate ?? undefined,
+        },
+        CURRENT_TERMS_VERSION
+      );
+      const acceptedUser = pendingTermsUser;
+      setPendingTermsUser(null);
+      setUser(acceptedUser);
+      await hydrateSignedInUser(acceptedUser);
+    } catch (err) {
+      console.error("Failed to record Terms acceptance:", err);
+      setTermsError("Could not save Terms acceptance. Please try again.");
+    } finally {
+      setTermsBusy(false);
+    }
+  };
+
+  const handleDeclineTerms = async () => {
+    setTermsBusy(true);
+    setTermsError(null);
+    try {
+      await signOutUser();
+      setPendingTermsUser(null);
+      setUser(null);
+      setCloudNotice("Sign-in canceled. Accept Terms & Conditions to enable cloud sync.");
+      setTimeout(() => setCloudNotice(null), 4500);
+    } finally {
+      setTermsBusy(false);
     }
   };
 
@@ -768,7 +875,7 @@ export default function App() {
     </div>
   );
 
-  const toggleBrowser = () => {
+  const toggleBrowser = useCallback(() => {
     draggingRef.current = false;
     document.body.classList.remove("is-resizing-split");
     setPrefs((p) => {
@@ -778,7 +885,153 @@ export default function App() {
       }
       return { ...p, showBrowser: nextShow };
     });
-  };
+  }, []);
+
+  // Global keyboard shortcuts for navigation, browser toggle, and audio controls
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (pendingTermsUser) return;
+      if (e.ctrlKey || e.metaKey) return;
+
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (inEditable) return;
+
+      const isInGame = view === "play" && Boolean(activeGame);
+      const isTypingGame = isInGame && activeGame?.engine === "typing-sprint";
+      const key = e.key.toLowerCase();
+
+      if (e.key === "?" && !isTypingGame) {
+        e.preventDefault();
+        setAudioOpen(false);
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+
+      if (e.altKey) {
+        if (key === "1") {
+          e.preventDefault();
+          setCreatorDraft(null);
+          setActiveTerm("");
+          setView("discover");
+          setMobilePane("platform");
+          setShortcutsOpen(false);
+        } else if (key === "2") {
+          e.preventDefault();
+          setActiveTerm("");
+          setView("leaderboard");
+          setMobilePane("platform");
+          setShortcutsOpen(false);
+        } else if (key === "3") {
+          e.preventDefault();
+          setCreatorDraft(null);
+          setActiveTerm("");
+          setView("create");
+          setMobilePane("platform");
+          setShortcutsOpen(false);
+        } else if (key === "4") {
+          e.preventDefault();
+          setActiveTerm("");
+          setView("extension");
+          setMobilePane("platform");
+          setShortcutsOpen(false);
+        } else if (key === "b") {
+          e.preventDefault();
+          toggleBrowser();
+        } else if (key === "s") {
+          e.preventDefault();
+          setPrefs((p) =>
+            p.showBrowser
+              ? { ...p, orientation: p.orientation === "games-left" ? "page-left" : "games-left" }
+              : p
+          );
+        } else if (key === "t") {
+          e.preventDefault();
+          setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }));
+        } else if (key === "m") {
+          e.preventDefault();
+          setPrefs((p) => ({ ...p, muted: !p.muted }));
+        } else if (key === "p") {
+          e.preventDefault();
+          setPrefs((p) => ({
+            ...p,
+            musicEnabled: !p.musicEnabled,
+            muted: !p.musicEnabled && p.muted ? false : p.muted,
+          }));
+        } else if (key === "a") {
+          e.preventDefault();
+          setShortcutsOpen(false);
+          setAudioOpen((v) => !v);
+        }
+        return;
+      }
+
+      if (isInGame || shortcutsOpen) return;
+
+      if (key === "1") {
+        e.preventDefault();
+        setCreatorDraft(null);
+        setActiveTerm("");
+        setView("discover");
+        setMobilePane("platform");
+      } else if (key === "2") {
+        e.preventDefault();
+        setActiveTerm("");
+        setView("leaderboard");
+        setMobilePane("platform");
+      } else if (key === "3") {
+        e.preventDefault();
+        setCreatorDraft(null);
+        setActiveTerm("");
+        setView("create");
+        setMobilePane("platform");
+      } else if (key === "4") {
+        e.preventDefault();
+        setActiveTerm("");
+        setView("extension");
+        setMobilePane("platform");
+      } else if (key === "b") {
+        e.preventDefault();
+        toggleBrowser();
+      } else if (key === "s" && prefs.showBrowser) {
+        e.preventDefault();
+        setPrefs((p) => ({
+          ...p,
+          orientation: p.orientation === "games-left" ? "page-left" : "games-left",
+        }));
+      } else if (key === "m") {
+        e.preventDefault();
+        setPrefs((p) => ({ ...p, muted: !p.muted }));
+      } else if (key === "p") {
+        e.preventDefault();
+        setPrefs((p) => ({
+          ...p,
+          musicEnabled: !p.musicEnabled,
+          muted: !p.musicEnabled && p.muted ? false : p.muted,
+        }));
+      } else if (e.key === "[") {
+        e.preventDefault();
+        setPrefs((p) => {
+          const nextVol = Math.max(0, Number((p.volume - 0.1).toFixed(2)));
+          return { ...p, volume: nextVol, muted: nextVol === 0 ? true : p.muted };
+        });
+      } else if (e.key === "]") {
+        e.preventDefault();
+        setPrefs((p) => {
+          const nextVol = Math.min(1, Number((p.volume + 0.1).toFixed(2)));
+          return { ...p, volume: nextVol, muted: false };
+        });
+      }
+    };
+
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, [pendingTermsUser, view, activeGame, shortcutsOpen, prefs.showBrowser, toggleBrowser]);
 
   const webPagePaneContent = (
     <div className="h-full w-full min-w-0 min-h-0 overflow-hidden">
@@ -807,7 +1060,7 @@ export default function App() {
   return (
     <div className="flex flex-col h-full w-full bg-white dark:bg-black text-[#0A0A0A] dark:text-white overflow-hidden">
       {/* Strict 3-zone Top Bar Contract */}
-      <header className="relative h-14 px-4 sm:px-5 border-b border-[#0A0A0A] dark:border-[#262626] bg-white dark:bg-black flex items-center justify-between gap-3 sm:gap-6 lg:gap-8 shrink-0">
+      <header className="relative h-12 md:h-14 px-3.5 sm:px-5 border-b border-[#0A0A0A] dark:border-[#262626] bg-white dark:bg-black flex items-center justify-between gap-2 sm:gap-6 lg:gap-8 shrink-0">
         <button
           type="button"
           onClick={() => {
@@ -815,12 +1068,12 @@ export default function App() {
             setView("discover");
             setMobilePane("platform");
           }}
-          className="font-display text-lg font-bold tracking-tight text-[#0A0A0A] dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
+          className="font-display text-lg font-bold tracking-tight text-[#0A0A0A] dark:text-white transition-transform duration-200 ease-out hover:scale-[1.04] active:scale-[0.97] min-h-[40px] md:min-h-0 flex items-center whitespace-nowrap shrink-0 cursor-pointer"
         >
           SplitPlay
         </button>
 
-        <nav className="flex items-center gap-3 sm:gap-6 text-sm font-medium">
+        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
           {(
             [
               { id: "discover", label: "Discover" },
@@ -843,7 +1096,7 @@ export default function App() {
                   setView(item.id);
                   setMobilePane("platform");
                 }}
-                className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`py-1 border-b-2 transition-all duration-200 ease-out hover:scale-105 hover:-rotate-1 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? "border-[#0A0A0A] dark:border-white text-[#0A0A0A] dark:text-white font-semibold"
                     : "border-transparent text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white"
@@ -856,11 +1109,13 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
-          <AudioVisualizer
-            isDark={isDark}
-            muted={prefs.muted}
-            className="hidden md:inline-flex"
-          />
+          {isDesktopHeader && (
+            <AudioVisualizer
+              isDark={isDark}
+              muted={prefs.muted}
+              className="hidden md:inline-flex"
+            />
+          )}
 
           <button
             type="button"
@@ -881,13 +1136,13 @@ export default function App() {
                 ? "Pause background music"
                 : "Play chill background music"
             }
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`group inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 px-2.5 py-2 border text-xs font-medium transition-all duration-200 ease-out hover:scale-105 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${
               prefs.musicEnabled && !prefs.muted
                 ? "border-[#D92626] bg-[#D92626] text-white"
                 : "border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white"
             }`}
           >
-            <Music className="w-3.5 h-3.5" />
+            <Music className="w-3.5 h-3.5 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:-rotate-12" />
             <span className="hidden xl:inline">
               {prefs.musicEnabled && !prefs.muted ? "Chill On" : "Music"}
             </span>
@@ -900,7 +1155,7 @@ export default function App() {
             aria-label="Audio and synthesizer settings"
             aria-expanded={audioOpen}
             title="Audio settings (music, volume & synth presets)"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`group inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 px-2.5 py-2 border text-xs font-medium transition-all duration-200 ease-out hover:scale-105 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${
               audioOpen
                 ? "border-[#0A0A0A] dark:border-white bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                 : prefs.muted || prefs.volume === 0
@@ -909,9 +1164,9 @@ export default function App() {
             }`}
           >
             {prefs.muted || prefs.volume === 0 ? (
-              <VolumeX className="w-3.5 h-3.5" />
+              <VolumeX className="w-3.5 h-3.5 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:rotate-6" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5" />
+              <Volume2 className="w-3.5 h-3.5 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:rotate-6" />
             )}
             <span className="hidden xl:inline font-mono-num">
               {prefs.muted || prefs.volume === 0 ? "Muted" : `${Math.round(prefs.volume * 100)}%`}
@@ -928,9 +1183,13 @@ export default function App() {
             }
             aria-label={isDark ? "Switch to light theme" : "Switch to black theme"}
             title={isDark ? "Switch to light theme" : "Switch to black theme"}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#0A0A0A] dark:text-white text-xs font-medium hover:border-[#0A0A0A] dark:hover:border-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="group inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 px-2.5 py-2 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#0A0A0A] dark:text-white text-xs font-medium hover:border-[#0A0A0A] dark:hover:border-white transition-all duration-200 ease-out hover:scale-105 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {isDark ? (
+              <Sun className="w-3.5 h-3.5 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-45" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:-rotate-12" />
+            )}
             <span className="hidden md:inline">{isDark ? "Light" : "Black"}</span>
           </button>
 
@@ -940,16 +1199,34 @@ export default function App() {
             aria-pressed={prefs.showBrowser}
             aria-label={prefs.showBrowser ? "Hide web browser pane" : "Show web browser pane"}
             title={prefs.showBrowser ? "Hide web browser pane" : "Show web browser pane"}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`group inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 px-2.5 py-2 border text-xs font-medium transition-all duration-200 ease-out hover:scale-105 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${
               prefs.showBrowser
                 ? "border-[#0A0A0A] dark:border-white bg-[#F5F5F5] dark:bg-[#141414] text-[#0A0A0A] dark:text-white"
                 : "border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#737373] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white hover:border-[#0A0A0A] dark:hover:border-white"
             }`}
           >
-            <Globe className="w-3.5 h-3.5" />
+            <Globe className="w-3.5 h-3.5 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-12" />
             <span className="hidden lg:inline">
               {prefs.showBrowser ? "Browser" : "Browser Off"}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAudioOpen(false);
+              setShortcutsOpen((v) => !v);
+            }}
+            aria-label="Keyboard shortcuts"
+            aria-expanded={shortcutsOpen}
+            title="Keyboard shortcuts (?)"
+            className={`group hidden md:inline-flex items-center justify-center p-2 border text-xs font-medium transition-all duration-200 ease-out hover:scale-105 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${
+              shortcutsOpen
+                ? "border-[#0A0A0A] dark:border-white bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
+                : "border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white"
+            }`}
+          >
+            <Keyboard className="w-3.5 h-3.5 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:-rotate-6" />
           </button>
 
           {prefs.showBrowser && (
@@ -961,9 +1238,9 @@ export default function App() {
                   orientation: p.orientation === "games-left" ? "page-left" : "games-left",
                 }))
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="group hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] transition-all duration-200 ease-out hover:scale-105 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <ArrowLeftRight className="w-3.5 h-3.5 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-180" />
               <span className="hidden sm:inline">Swap Panes</span>
             </button>
           )}
@@ -1007,7 +1284,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMobilePane("platform")}
-            className={`flex-1 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`flex-1 min-h-[44px] py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
               mobilePane === "platform"
                 ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                 : "text-[#525252] dark:text-[#A3A3A3]"
@@ -1018,7 +1295,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMobilePane("page")}
-            className={`flex-1 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`flex-1 min-h-[44px] py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
               mobilePane === "page"
                 ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                 : "text-[#525252] dark:text-[#A3A3A3]"
@@ -1082,6 +1359,73 @@ export default function App() {
       <main className="lg:hidden flex-1 min-h-0 w-full overflow-hidden">
         {prefs.showBrowser && mobilePane === "page" ? webPagePaneContent : platformPaneContent}
       </main>
+
+      {/* Mobile Bottom Thumb-Zone Navigation (hidden during active mini-game play for full viewport) */}
+      {!(view === "play" && activeGame && !(prefs.showBrowser && mobilePane === "page")) && (
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden shrink-0 border-t border-[#0A0A0A] dark:border-[#262626] bg-white dark:bg-black pb-safe z-30"
+        >
+          <div className="grid grid-cols-4 h-14">
+            {(
+              [
+                { id: "discover", label: "Discover", Icon: Compass },
+                { id: "leaderboard", label: "Ranks", Icon: Trophy },
+                { id: "create", label: "Create", Icon: PlusSquare },
+                { id: "extension", label: "Extension", Icon: Puzzle },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active =
+                id === "discover"
+                  ? view === "discover" || view === "play"
+                  : view === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    if (id === "create") setCreatorDraft(null);
+                    setActiveTerm("");
+                    setView(id);
+                    setMobilePane("platform");
+                  }}
+                  className={`flex flex-col items-center justify-center gap-1 border-t-2 transition-all duration-150 active:scale-95 cursor-pointer ${
+                    active
+                      ? "border-[#D92626] text-[#0A0A0A] dark:text-white font-semibold"
+                      : "border-transparent text-[#737373] dark:text-[#A3A3A3]"
+                  }`}
+                >
+                  <Icon
+                    className={`w-[19px] h-[19px] ${
+                      active ? "text-[#D92626]" : ""
+                    }`}
+                  />
+                  <span className="text-[11px] leading-none tracking-tight">
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
+      <TermsModal
+        open={Boolean(pendingTermsUser)}
+        user={pendingTermsUser}
+        busy={termsBusy}
+        error={termsError}
+        onAccept={() => void handleAcceptTerms()}
+        onDecline={() => void handleDeclineTerms()}
+      />
+
+      <ShortcutsModal
+        open={shortcutsOpen}
+        showBrowser={prefs.showBrowser}
+        muted={prefs.muted}
+        musicEnabled={prefs.musicEnabled}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }

@@ -181,7 +181,9 @@ export function AudioVisualizer({ isDark, muted = false, className = "" }: Props
       onClick={cycleMode}
       aria-label={`Audio frequency visualizer (${mode} mode). Click to switch style.`}
       title={`Visualizer: ${mode.toUpperCase()} — click to switch`}
-      className={`inline-flex items-center px-1 py-1 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black hover:border-[#0A0A0A] dark:hover:border-white transition-colors shrink-0 cursor-pointer ${className}`}
+      className={`items-center px-1 py-1 border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-black hover:border-[#0A0A0A] dark:hover:border-white transition-colors shrink-0 cursor-pointer ${
+        className || "inline-flex"
+      }`}
     >
       <canvas ref={canvasRef} className="block" />
     </button>

@@ -145,15 +145,15 @@ export function GameShell({
   return (
     <div className="flex flex-col h-full w-full bg-white dark:bg-black overflow-hidden">
       {/* Slim perimeter HUD rail */}
-      <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[#E2E2E2] dark:border-[#262626] bg-white dark:bg-black shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 sm:py-2.5 border-b border-[#E2E2E2] dark:border-[#262626] bg-white dark:bg-black shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => {
               sfx.click();
               onBack();
             }}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-1 sm:px-0 text-xs font-medium text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Hub
@@ -196,7 +196,7 @@ export function GameShell({
             }}
             title={game.favorite ? "Remove favorite" : "Favorite game"}
             aria-label={game.favorite ? "Remove favorite" : "Favorite game"}
-            className="p-1.5 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
           >
             <Heart
               className="w-4 h-4"
@@ -213,7 +213,7 @@ export function GameShell({
             }}
             title={muted ? "Unmute audio" : "Mute audio"}
             aria-label={muted ? "Unmute audio" : "Mute audio"}
-            className="p-1.5 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -227,13 +227,34 @@ export function GameShell({
               }}
               title="Pause (Esc)"
               aria-label="Pause"
-              className="p-1.5 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
+              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white transition-colors cursor-pointer"
             >
               <Pause className="w-4 h-4" />
             </button>
           )}
         </div>
       </div>
+
+      {/* Compact live HUD bar on mobile for all non-canvas engines */}
+      {!isCanvas && gameState === "PLAYING" && game.engine !== "custom-sandbox" && (
+        <div className="sm:hidden flex items-center justify-between gap-2 px-3.5 py-1.5 border-b border-[#E2E2E2] dark:border-[#262626] bg-[#F5F5F5] dark:bg-[#0D0D0D] text-[11px] font-mono-num shrink-0">
+          <span className="font-semibold text-[#0A0A0A] dark:text-white">
+            SCORE {score}
+          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            {secondaryLabel && (
+              <span className="text-[#525252] dark:text-[#A3A3A3] truncate">
+                {secondaryLabel}
+              </span>
+            )}
+            {activeTerm && (
+              <span className="text-[#D92626] font-semibold max-w-[100px] truncate">
+                {activeTerm}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Main isolated game viewport */}
       <div className="relative flex-1 min-h-0 overflow-hidden bg-white dark:bg-black">
@@ -289,6 +310,7 @@ export function GameShell({
           <TermMatchGame
             key={`tm-${sessionId}`}
             gameState={gameState}
+            config={game.config}
             clues={clues}
             onHudUpdate={(hud) => {
               setScore(hud.score);
@@ -303,6 +325,7 @@ export function GameShell({
           <ContextQuizGame
             key={`cq-${sessionId}`}
             gameState={gameState}
+            config={game.config}
             clues={clues}
             onHudUpdate={(hud) => {
               setScore(hud.score);
@@ -317,6 +340,7 @@ export function GameShell({
           <SignalMemoryGame
             key={`sm-${sessionId}`}
             gameState={gameState}
+            config={game.config}
             clues={clues}
             onHudUpdate={(hud) => {
               setScore(hud.score);
@@ -331,6 +355,7 @@ export function GameShell({
           <TypingSprintGame
             key={`ts-${sessionId}`}
             gameState={gameState}
+            config={game.config}
             page={page}
             clues={clues}
             onHudUpdate={(hud) => {
@@ -346,6 +371,7 @@ export function GameShell({
           <WordSearchGame
             key={`ws-${sessionId}`}
             gameState={gameState}
+            config={game.config}
             page={page}
             clues={clues}
             onHudUpdate={(hud) => {

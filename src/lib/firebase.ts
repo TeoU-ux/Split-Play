@@ -115,6 +115,8 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
+export const CURRENT_TERMS_VERSION = "2026-12-22";
+
 export interface CloudUserProfile {
   ownerId: string;
   email?: string;
@@ -124,6 +126,8 @@ export interface CloudUserProfile {
   focusStreak: number;
   dailyStreak: number;
   lastDailyDate?: string;
+  termsAccepted: boolean;
+  termsVersion: string;
 }
 
 export interface CloudProgressItem {
@@ -142,9 +146,34 @@ export interface CloudDailyChallenge {
   completedCount: number;
 }
 
+export async function fetchUserProfile(uid: string): Promise<CloudUserProfile | null> {
+  const path = `users/${uid}`;
+  const ref = doc(db, "users", uid);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      ownerId: uid,
+      email: typeof data.email === "string" ? data.email : undefined,
+      displayName: String(data.displayName || "Player").slice(0, 80),
+      photoURL: typeof data.photoURL === "string" ? data.photoURL : undefined,
+      focusSessions: Number(data.focusSessions) || 0,
+      focusStreak: Number(data.focusStreak) || 0,
+      dailyStreak: Number(data.dailyStreak) || 0,
+      lastDailyDate: typeof data.lastDailyDate === "string" ? data.lastDailyDate : undefined,
+      termsAccepted: Boolean(data.termsAccepted),
+      termsVersion: typeof data.termsVersion === "string" ? data.termsVersion : "",
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
 export async function ensureUserProfile(
   user: User,
-  seedStats?: { focusSessions: number; focusStreak: number; dailyStreak: number; lastDailyDate?: string }
+  seedStats?: { focusSessions: number; focusStreak: number; dailyStreak: number; lastDailyDate?: string },
+  termsVersion = CURRENT_TERMS_VERSION
 ): Promise<CloudUserProfile> {
   const path = `users/${user.uid}`;
   const ref = doc(db, "users", user.uid);
@@ -152,6 +181,16 @@ export async function ensureUserProfile(
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const data = snap.data();
+      const needsTermsUpdate =
+        !Boolean(data.termsAccepted) || String(data.termsVersion || "") !== termsVersion;
+      if (needsTermsUpdate) {
+        await updateDoc(ref, {
+          termsAccepted: true,
+          termsVersion,
+          termsAcceptedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
       return {
         ownerId: user.uid,
         email: typeof data.email === "string" ? data.email : undefined,
@@ -161,6 +200,8 @@ export async function ensureUserProfile(
         focusStreak: Number(data.focusStreak) || 0,
         dailyStreak: Number(data.dailyStreak) || 0,
         lastDailyDate: typeof data.lastDailyDate === "string" ? data.lastDailyDate : undefined,
+        termsAccepted: true,
+        termsVersion,
       };
     }
 
@@ -171,6 +212,9 @@ export async function ensureUserProfile(
       focusSessions: Math.max(0, Math.min(1000000, Math.round(seedStats?.focusSessions ?? 0))),
       focusStreak: Math.max(0, Math.min(100000, Math.round(seedStats?.focusStreak ?? 0))),
       dailyStreak: Math.max(0, Math.min(100000, Math.round(seedStats?.dailyStreak ?? 0))),
+      termsAccepted: true,
+      termsVersion,
+      termsAcceptedAt: serverTimestamp(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -188,6 +232,8 @@ export async function ensureUserProfile(
       focusStreak: payload.focusStreak as number,
       dailyStreak: payload.dailyStreak as number,
       lastDailyDate: seedStats?.lastDailyDate,
+      termsAccepted: true,
+      termsVersion,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -403,11 +449,26 @@ export async function saveSharedGame(
   const ref = doc(db, "games", safeId);
 
   const boundedConfig: Record<string, number> = {};
-  if (typeof record.config.speed === "number") boundedConfig.speed = record.config.speed;
-  if (typeof record.config.density === "number") boundedConfig.density = record.config.density;
-  if (typeof record.config.rounds === "number") boundedConfig.rounds = record.config.rounds;
-  if (typeof record.config.targetScore === "number") boundedConfig.targetScore = record.config.targetScore;
-  if (typeof record.config.gravity === "number") boundedConfig.gravity = record.config.gravity;
+  const numericConfigKeys = [
+    "speed",
+    "density",
+    "rounds",
+    "targetScore",
+    "gravity",
+    "lives",
+    "choices",
+    "streakBonus",
+    "powerDuration",
+    "gridSize",
+    "flipDelayMs",
+    "maxChars",
+  ] as const;
+  for (const key of numericConfigKeys) {
+    const val = record.config[key];
+    if (typeof val === "number" && Number.isFinite(val) && Object.keys(boundedConfig).length < 8) {
+      boundedConfig[key] = val;
+    }
+  }
 
   const boundedClues = record.customClues.slice(0, 12).map((c, idx) => ({
     id: sanitizeFirestoreId(c.id || `clue-${idx}`),
@@ -440,11 +501,29 @@ export async function saveSharedGame(
   }
 
   try {
-    const isAlreadyCloudOwned = Boolean(record.ownerId && record.ownerId === user.uid);
-    if (isAlreadyCloudOwned) {
-      await updateDoc(ref, basePayload);
+    let targetId = safeId;
+    let targetRef = ref;
+    let shouldUpdate = false;
+
+    try {
+      const existingSnap = await getDoc(targetRef);
+      if (existingSnap.exists()) {
+        if (existingSnap.data()?.ownerId === user.uid) {
+          shouldUpdate = true;
+        } else {
+          targetId = sanitizeFirestoreId(`user-${Date.now()}`);
+          targetRef = doc(db, "games", targetId);
+        }
+      }
+    } catch {
+      targetId = sanitizeFirestoreId(`user-${Date.now()}`);
+      targetRef = doc(db, "games", targetId);
+    }
+
+    if (shouldUpdate) {
+      await updateDoc(targetRef, basePayload);
     } else {
-      await setDoc(ref, {
+      await setDoc(targetRef, {
         ...basePayload,
         ownerId: user.uid,
         plays: 0,
@@ -453,7 +532,7 @@ export async function saveSharedGame(
     }
     return {
       ...record,
-      id: safeId,
+      id: targetId,
       author: authorName,
       ownerId: user.uid,
       isPublic: Boolean(isPublic),
@@ -467,8 +546,14 @@ export async function saveSharedGame(
 export async function deleteSharedGame(gameId: string): Promise<void> {
   const safeId = sanitizeFirestoreId(gameId);
   const path = `games/${safeId}`;
+  const ref = doc(db, "games", safeId);
   try {
-    await deleteDoc(doc(db, "games", safeId));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    if (!auth.currentUser || snap.data()?.ownerId !== auth.currentUser.uid) {
+      return;
+    }
+    await deleteDoc(ref);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -477,8 +562,11 @@ export async function deleteSharedGame(gameId: string): Promise<void> {
 export async function incrementSharedGamePlays(gameId: string): Promise<void> {
   const safeId = sanitizeFirestoreId(gameId);
   const path = `games/${safeId}`;
+  const ref = doc(db, "games", safeId);
   try {
-    await updateDoc(doc(db, "games", safeId), {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    await updateDoc(ref, {
       plays: increment(1),
       updatedAt: serverTimestamp(),
     });
@@ -680,8 +768,14 @@ export async function syncAllLocalScoresToLeaderboard(
 export async function deleteLeaderboardEntry(entryId: string): Promise<void> {
   const safeId = sanitizeFirestoreId(entryId);
   const path = `leaderboards/${safeId}`;
+  const ref = doc(db, "leaderboards", safeId);
   try {
-    await deleteDoc(doc(db, "leaderboards", safeId));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    if (!auth.currentUser || snap.data()?.ownerId !== auth.currentUser.uid) {
+      return;
+    }
+    await deleteDoc(ref);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

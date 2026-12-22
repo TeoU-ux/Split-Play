@@ -112,7 +112,7 @@ export function GridBreakGame({ gameState, config, clues, isDark, onHudUpdate, o
     let bvx = speedBase * 0.65;
     let bvy = -speedBase;
     let score = 0;
-    let lives = 3;
+    let lives = Math.max(1, Math.min(5, Math.round(config.lives ?? 3)));
     let lastTerm = "";
     let shake = 0;
     let hitstop = 0;
@@ -362,7 +362,7 @@ export function GridBreakGame({ gameState, config, clues, isDark, onHudUpdate, o
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [size, config.speed, config.density, gameState === "TITLE_MENU"]);
+  }, [size, config.speed, config.density, config.lives, gameState === "TITLE_MENU"]);
 
   return (
     <div ref={containerRef} className="relative w-full h-full bg-white dark:bg-black overflow-hidden">

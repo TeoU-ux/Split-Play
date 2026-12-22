@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Lightbulb } from "lucide-react";
 import { sfx } from "../../lib/audio";
-import type { ClueItem, GameState } from "../../types";
+import type { ClueItem, GameConfig, GameState } from "../../types";
 
 interface Props {
   gameState: GameState;
+  config?: GameConfig;
   clues: ClueItem[];
   onHudUpdate: (hud: { score: number; matched: number; total: number; hintsUsed: number; activeTerm?: string }) => void;
   onFinish: (score: number, summary: string, victory?: boolean) => void;
@@ -19,8 +20,9 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
-export function TermMatchGame({ gameState, clues, onHudUpdate, onFinish }: Props) {
-  const deck = useMemo(() => clues.slice(0, 6), [clues]);
+export function TermMatchGame({ gameState, config, clues, onHudUpdate, onFinish }: Props) {
+  const pairLimit = Math.max(3, Math.min(10, Math.round(config?.rounds ?? 6)));
+  const deck = useMemo(() => clues.slice(0, pairLimit), [clues, pairLimit]);
   const [shuffledClues, setShuffledClues] = useState<ClueItem[]>(() => shuffle(deck));
   const [selectedTermId, setSelectedTermId] = useState<string | null>(null);
   const [matchedIds, setMatchedIds] = useState<string[]>([]);

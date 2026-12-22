@@ -290,12 +290,12 @@ export function LeaderboardView({
   return (
     <div className="flex flex-col h-full bg-white dark:bg-black overflow-hidden">
       {/* Header */}
-      <div className="px-5 pt-4 pb-3.5 border-b border-[#E2E2E2] dark:border-[#262626] shrink-0">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
+      <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 sm:pb-3.5 border-b border-[#E2E2E2] dark:border-[#262626] shrink-0">
+        <div className="flex items-start justify-between gap-3 sm:gap-4 flex-wrap">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Trophy className="w-5 h-5 text-[#D92626] shrink-0" />
-              <h1 className="font-display text-2xl font-bold tracking-tight text-[#0A0A0A] dark:text-white leading-none">
+              <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#0A0A0A] dark:text-white leading-none">
                 Leaderboard
               </h1>
             </div>
@@ -318,7 +318,7 @@ export function LeaderboardView({
               disabled={loading}
               aria-label="Refresh leaderboard"
               title="Refresh rankings"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 border border-[#D4D4D4] dark:border-[#333333] text-xs font-medium text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 px-2.5 py-2 border border-[#D4D4D4] dark:border-[#333333] text-xs font-medium text-[#0A0A0A] dark:text-white hover:border-[#0A0A0A] dark:hover:border-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">Refresh</span>
@@ -330,7 +330,7 @@ export function LeaderboardView({
                   type="button"
                   onClick={() => void handleSyncAll()}
                   disabled={syncing}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                 >
                   <UploadCloud className="w-3.5 h-3.5" />
                   {syncing ? "Syncing…" : "Sync Bests"}
@@ -341,7 +341,7 @@ export function LeaderboardView({
                 type="button"
                 onClick={onSignIn}
                 disabled={authBusy}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-2 bg-[#0A0A0A] dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-[#262626] dark:hover:bg-[#E5E5E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 {authBusy ? "Signing in…" : "Sign in to Rank"}
@@ -374,7 +374,7 @@ export function LeaderboardView({
                 block: "nearest",
               });
             }}
-            className={`px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[38px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               selectedGameId === "all"
                 ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                 : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414]"
@@ -397,7 +397,7 @@ export function LeaderboardView({
                     block: "nearest",
                   });
                 }}
-                className={`px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[38px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? "bg-[#0A0A0A] dark:bg-white text-white dark:text-black"
                     : "text-[#525252] dark:text-[#A3A3A3] hover:text-[#0A0A0A] dark:hover:text-white hover:bg-[#F5F5F5] dark:hover:bg-[#141414]"
@@ -421,7 +421,7 @@ export function LeaderboardView({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto swiss-scroll p-5 space-y-5">
+      <div className="flex-1 overflow-y-auto swiss-scroll p-4 sm:p-5 space-y-4 sm:space-y-5">
         {/* Selected Game Action / Unposted Local Best Banner */}
         {selectedGame && (
           <div className="flex items-center justify-between gap-3 flex-wrap border border-[#E2E2E2] dark:border-[#262626] bg-[#F5F5F5] dark:bg-[#0D0D0D] px-4 py-3">
@@ -720,7 +720,7 @@ export function LeaderboardView({
                                 disabled={deletingId === entry.id}
                                 title="Remove your entry"
                                 aria-label="Remove your entry"
-                                className="p-1 text-[#737373] hover:text-[#D92626] transition-colors cursor-pointer disabled:opacity-40"
+                                className="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1 text-[#737373] hover:text-[#D92626] transition-colors cursor-pointer disabled:opacity-40"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>

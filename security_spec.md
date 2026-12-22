@@ -1,7 +1,7 @@
 # SplitPlay Firestore Security Specification
 
 ## 1. Data Invariants
-1. A `UserProfile` at `/users/{userId}` can only be read, created, updated, or deleted by the authenticated owner (`request.auth.uid == userId`). Its `ownerId` must match `userId` and is immutable.
+1. A `UserProfile` at `/users/{userId}` can only be read, created, updated, or deleted by the authenticated owner (`request.auth.uid == userId`). Its `ownerId` must match `userId` and is immutable, and `termsAccepted == true` with a valid `termsVersion` and server timestamp `termsAcceptedAt` is required before creating or persisting profile data.
 2. `UserGameProgress` at `/users/{userId}/progress/{gameId}` and `DailyChallengeRecord` at `/users/{userId}/dailyChallenges/{dateKey}` are strictly private to `userId` and require `ownerId == request.auth.uid` on writes.
 3. A `SharedGame` at `/games/{gameId}` never contains PII (no email/phone/address). Public games (`isPublic == true`) are readable by everyone; private games (`isPublic == false`) are readable only by their `ownerId`.
 4. Only verified authenticated users (`request.auth.token.email_verified == true`) can create, edit, or delete games. Non-owners can only increment `plays` by exactly `+1` on accessible games.

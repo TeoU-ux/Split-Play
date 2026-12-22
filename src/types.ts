@@ -34,11 +34,18 @@ export interface ClueItem {
 }
 
 export interface GameConfig {
-  speed?: number; // 0.7 - 1.5
-  density?: number; // 0.7 - 1.5
-  rounds?: number; // 4 - 8
+  speed?: number; // 0.5 - 1.6
+  density?: number; // 0.6 - 1.5
+  rounds?: number; // 1 - 20 (Questions, levels, balls, pairs, words, passages)
   targetScore?: number;
-  gravity?: number;
+  gravity?: number; // 0.5 - 1.6
+  lives?: number; // 1 - 5
+  choices?: number; // 2 - 4 (Quiz options)
+  streakBonus?: number; // 0 - 50 (Quiz streak bonus)
+  powerDuration?: number; // 3 - 12 (Pac-Man frightened seconds)
+  gridSize?: number; // 8 - 12 (Word Search matrix size)
+  flipDelayMs?: number; // 350 - 1400 (Signal Memory flip delay)
+  maxChars?: number; // 70 - 180 (Typing Sprint passage length)
 }
 
 export type GameCategory =
