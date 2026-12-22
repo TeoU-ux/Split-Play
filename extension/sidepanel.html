@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SplitPlay Side Panel</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand-wrap">
+        <img src="icons/icon32.png" alt="SplitPlay" class="brand-mark" />
+        <div class="brand">SplitPlay</div>
+      </div>
+      <div class="actions">
+        <button class="secondary" id="soundBtn" title="Toggle retro SFX">SFX</button>
+        <button class="secondary" id="themeBtn">Light</button>
+        <button class="secondary" id="refreshBtn" title="Sync active tab">Sync</button>
+        <button class="secondary" id="homeBtn" style="display:none;">Games</button>
+      </div>
+    </header>
+    <div class="timer-bar">
+      <div class="timer-left">
+        <span class="timer-clock" id="timerClock">15:00</span>
+        <span class="timer-streak" id="streakLabel">0D</span>
+      </div>
+      <div class="actions">
+        <button class="ghost" id="timerToggleBtn">Start</button>
+        <button class="ghost" id="timerCycleBtn">15m</button>
+      </div>
+    </div>
+    <main id="app"></main>
+    <input type="file" id="importInput" accept=".json,application/json" style="display:none;" />
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

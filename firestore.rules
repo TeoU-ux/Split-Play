@@ -1,0 +1,284 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id, maxLen) {
+      return id is string && id.size() >= 1 && id.size() <= maxLen && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'focusSessions', 'focusStreak', 'dailyStreak', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'email', 'displayName', 'photoURL', 'focusSessions', 'focusStreak',
+          'dailyStreak', 'lastDailyDate', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.focusSessions is number && data.focusSessions >= 0 && data.focusSessions <= 1000000
+        && data.focusStreak is number && data.focusStreak >= 0 && data.focusStreak <= 100000
+        && data.dailyStreak is number && data.dailyStreak >= 0 && data.dailyStreak <= 100000
+        && (!('lastDailyDate' in data) || (data.lastDailyDate is string && data.lastDailyDate.size() <= 20))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgress(data, userId, gameId) {
+      return data.keys().hasAll(['ownerId', 'gameId', 'highScore', 'plays', 'favorite', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'gameId', 'highScore', 'plays', 'favorite', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.gameId)
+        && data.gameId == gameId
+        && data.highScore is number && data.highScore >= 0 && data.highScore <= 10000000
+        && data.plays is number && data.plays >= 0 && data.plays <= 1000000
+        && data.favorite is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyChallenge(data, userId, dateKey) {
+      return data.keys().hasAll(['ownerId', 'dateKey', 'gameIds', 'bestScore', 'completedCount', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'dateKey', 'gameIds', 'bestScore', 'completedCount', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidDateKey(data.dateKey)
+        && data.dateKey == dateKey
+        && data.gameIds is list && data.gameIds.size() <= 12
+        && (data.gameIds.size() == 0 || (data.gameIds[0] is string && data.gameIds[0].size() <= 128))
+        && data.bestScore is number && data.bestScore >= 0 && data.bestScore <= 10000000
+        && data.completedCount is number && data.completedCount >= 0 && data.completedCount <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEngine(engine) {
+      return engine in [
+        'margin-drop', 'focus-drift', 'grid-break', 'term-match',
+        'context-quiz', 'signal-memory', 'typing-sprint', 'word-search',
+        'apex-drive', 'maze-chase', 'vector-snake', 'orbital-invaders', 'custom-sandbox'
+      ];
+    }
+
+    function isValidCategory(category) {
+      return category in ['Arcade', 'Physics', 'Puzzle', 'Quiz', 'Memory', 'Typing', 'Custom'];
+    }
+
+    function isValidGame(data) {
+      return data.keys().hasAll([
+          'ownerId', 'authorName', 'title', 'subtitle', 'description', 'engine', 'category',
+          'difficulty', 'semanticProfile', 'controlsHint', 'isPublic', 'plays', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'authorName', 'title', 'subtitle', 'description', 'engine', 'category',
+          'difficulty', 'semanticProfile', 'controlsHint', 'config', 'customClues', 'sandboxHtml',
+          'isPublic', 'plays', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.subtitle is string && data.subtitle.size() <= 100
+        && data.description is string && data.description.size() <= 400
+        && isValidEngine(data.engine)
+        && isValidCategory(data.category)
+        && data.difficulty in ['easy', 'normal', 'hard']
+        && data.semanticProfile is string && data.semanticProfile.size() <= 500
+        && data.controlsHint is string && data.controlsHint.size() <= 160
+        && (!('config' in data) || (data.config is map && data.config.keys().size() <= 8))
+        && (!('customClues' in data) || (
+          data.customClues is list
+          && data.customClues.size() <= 12
+          && (data.customClues.size() == 0 || data.customClues[0] is map)
+        ))
+        && (!('sandboxHtml' in data) || (data.sandboxHtml is string && data.sandboxHtml.size() <= 20000))
+        && data.isPublic is bool
+        && data.plays is number && data.plays >= 0 && data.plays <= 10000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, entryId) {
+      return data.keys().hasAll([
+          'ownerId', 'playerName', 'gameId', 'gameTitle', 'category',
+          'score', 'plays', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'playerName', 'photoURL', 'gameId', 'gameTitle', 'category',
+          'score', 'plays', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidShortId(data.ownerId, 64)
+        && data.ownerId == request.auth.uid
+        && isValidShortId(data.gameId, 60)
+        && entryId == data.gameId + '__' + data.ownerId
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 40
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.gameTitle is string && data.gameTitle.size() >= 1 && data.gameTitle.size() <= 80
+        && isValidCategory(data.category)
+        && data.score is number && data.score >= 0 && data.score <= 10000000
+        && data.plays is number && data.plays >= 1 && data.plays <= 1000000
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (PII Isolated — Strictly Owner Only) ----------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'photoURL', 'focusSessions', 'focusStreak',
+          'dailyStreak', 'lastDailyDate', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isOwner(userId) && isValidId(userId);
+
+      // ---------- /users/{userId}/progress/{gameId} ----------
+      match /progress/{gameId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(gameId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(gameId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidProgress(incoming(), userId, gameId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(gameId)
+          && isValidProgress(incoming(), userId, gameId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().gameId == existing().gameId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'highScore', 'plays', 'favorite', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(gameId);
+      }
+
+      // ---------- /users/{userId}/dailyChallenges/{dateKey} ----------
+      match /dailyChallenges/{dateKey} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidDateKey(dateKey);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(userId) && isValidDateKey(dateKey)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidDailyChallenge(incoming(), userId, dateKey)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(userId) && isValidDateKey(dateKey)
+          && isValidDailyChallenge(incoming(), userId, dateKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().dateKey == existing().dateKey
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'gameIds', 'bestScore', 'completedCount', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(userId) && isValidDateKey(dateKey);
+      }
+    }
+
+    // ---------- /games/{gameId} (Shared Community Game Library) ----------
+    match /games/{gameId} {
+      allow get: if isValidId(gameId) && (
+        existing().isPublic == true
+        || (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if resource.data.isPublic == true
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(gameId)
+        && isValidGame(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().plays == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(gameId)
+        && isValidGame(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner edits game definition
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorName', 'title', 'subtitle', 'description', 'engine', 'category',
+              'difficulty', 'semanticProfile', 'controlsHint', 'config', 'customClues',
+              'sandboxHtml', 'isPublic', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Increment plays counter by exactly +1 on any accessible game
+          ((existing().isPublic == true || existing().ownerId == request.auth.uid)
+            && incoming().plays == existing().plays + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['plays', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(gameId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- /leaderboards/{entryId} (Global Public High Scores — Zero PII) ----------
+    match /leaderboards/{entryId} {
+      allow get: if isValidId(entryId) && (
+        resource == null
+        || existing().isPublic == true
+        || (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if resource.data.isPublic == true;
+      allow create: if isVerified() && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming(), entryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming(), entryId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().gameId == existing().gameId
+        && incoming().isPublic == existing().isPublic
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().score >= existing().score
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playerName', 'photoURL', 'gameTitle', 'category', 'score', 'plays', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

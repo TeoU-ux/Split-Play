@@ -1,0 +1,6 @@
+{
+  "name": "SplitPlay",
+  "description": "Minimal Swiss split-screen mini-game platform paired with a live web page reader, semantic page-to-game matching, a Creator Studio, and an exportable Chrome extension.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

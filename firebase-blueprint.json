@@ -1,0 +1,314 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner-private user profile and aggregated focus/daily streak stats.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "focusSessions": {
+          "type": "number"
+        },
+        "focusStreak": {
+          "type": "number"
+        },
+        "dailyStreak": {
+          "type": "number"
+        },
+        "lastDailyDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "focusSessions", "focusStreak", "dailyStreak", "createdAt", "updatedAt"]
+    },
+    "UserGameProgress": {
+      "title": "UserGameProgress",
+      "description": "Per-user high score, play count, and favorite status for any built-in or custom game.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "highScore": {
+          "type": "number"
+        },
+        "plays": {
+          "type": "number"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "gameId", "highScore", "plays", "favorite", "updatedAt"]
+    },
+    "DailyChallengeRecord": {
+      "title": "DailyChallengeRecord",
+      "description": "Per-user Daily Challenge completion summary for a single local calendar day.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "gameIds": {
+          "type": "array",
+          "description": "Bounded list (max 12) of completed game IDs for this date."
+        },
+        "bestScore": {
+          "type": "number"
+        },
+        "completedCount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "dateKey", "gameIds", "bestScore", "completedCount", "updatedAt"]
+    },
+    "SharedGame": {
+      "title": "SharedGame",
+      "description": "Community-shared or owner-saved custom mini-game in the SplitPlay library.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "margin-drop",
+            "focus-drift",
+            "grid-break",
+            "term-match",
+            "context-quiz",
+            "signal-memory",
+            "typing-sprint",
+            "word-search",
+            "apex-drive",
+            "maze-chase",
+            "vector-snake",
+            "orbital-invaders",
+            "custom-sandbox"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Arcade", "Physics", "Puzzle", "Quiz", "Memory", "Typing", "Custom"]
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "normal", "hard"]
+        },
+        "semanticProfile": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "controlsHint": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "config": {
+          "type": "object"
+        },
+        "customClues": {
+          "type": "array",
+          "description": "Bounded list (max 12) of clue objects."
+        },
+        "sandboxHtml": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "plays": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "authorName",
+        "title",
+        "subtitle",
+        "description",
+        "engine",
+        "category",
+        "difficulty",
+        "semanticProfile",
+        "controlsHint",
+        "isPublic",
+        "plays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public high-score entry per player and mini-game for the global leaderboard. Contains no PII (no email or private contact info).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Arcade", "Physics", "Puzzle", "Quiz", "Memory", "Typing", "Custom"]
+        },
+        "score": {
+          "type": "number"
+        },
+        "plays": {
+          "type": "number"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "playerName",
+        "gameId",
+        "gameTitle",
+        "category",
+        "score",
+        "plays",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile containing email and focus/daily streak aggregates."
+    },
+    "/users/{userId}/progress/{gameId}": {
+      "schema": { "$ref": "#/entities/UserGameProgress" },
+      "description": "Per-user high score, play count, and favorite state keyed by game ID."
+    },
+    "/users/{userId}/dailyChallenges/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyChallengeRecord" },
+      "description": "Per-user daily challenge completions keyed by YYYY-MM-DD."
+    },
+    "/games/{gameId}": {
+      "schema": { "$ref": "#/entities/SharedGame" },
+      "description": "Shared community game library and user-saved cloud mini-games."
+    },
+    "/leaderboards/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global high-score entries keyed deterministically as {gameId}__{ownerId}."
+    }
+  }
+}
